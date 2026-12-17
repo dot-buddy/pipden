@@ -45,7 +45,7 @@ This puts pipden in `~/Applications` after checking its signature ([what the scr
 
 pipden is signed, but not notarized by Apple. If you download the zip from [Releases](https://github.com/dot-buddy/pipden/releases) with a browser instead, macOS blocks the first launch: open **System Settings > Privacy & Security** and choose **Open Anyway**. The command above does not need this.
 
-On the first launch pipden asks whether it may keep itself up to date. It installs a new version only while every session is idle and you are away, or when you quit. If the new version does not start, the previous one comes back.
+On the first launch pipden asks whether it may keep itself up to date. It installs a new version only while every session is idle and you are away, or when you quit. To have it right away, click **Update available** above Pip. If the new version does not start, the previous one comes back.
 
 ### Permissions
 

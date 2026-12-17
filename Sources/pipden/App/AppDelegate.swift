@@ -40,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Drafts.restore(state)
         updater.note = { [unowned self] in quitNote() }
         updater.quit = { [unowned self] in mustQuit = true; NSApp.terminate(nil) }
+        updater.onNews = { [unowned self] in windows.update = $0 }
+        windows.onUpdate = { [unowned self] in updater.checkNow() }
         updater.start()
 
         state.heartbeat()

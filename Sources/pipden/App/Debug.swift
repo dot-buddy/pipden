@@ -12,7 +12,7 @@ enum Debug {
         case "read": return ["text": t.readText(scrollback: r["all"] as? Bool ?? false)]
         case "info":
             return ["title": window.title, "pwd": t.pwd ?? "", "window": window.windowNumber, "active": NSApp.isActive, "hidden": NSApp.isHidden,
-                    "visible": window.occlusionState.contains(.visible), "inputSource": InputSource.id ?? ""]
+                    "visible": window.occlusionState.contains(.visible), "inputSource": InputSource.id ?? "", "listed": app.main.sidebar.showsSelected]
         case "key":
             // Same path as a real keyboard: window → performKeyEquivalent → keyDown → input method.
             let mods = NSEvent.ModifierFlags(rawValue: UInt(r["mods"] as? Int ?? 0))
@@ -256,7 +256,10 @@ enum Debug {
             if let on = r["auto"] as? Bool { app.state.autoUpdate = on }
             if let on = r["dialogs"] as? Bool { u.dialogs = on }
             if r["check"] as? Bool == true { u.check(asked: r["asked"] as? Bool ?? true) }
-            return ["current": Release.current, "ready": u.ready?.version ?? "", "menu": u.menuTitle, "log": u.log, "auto": app.state.autoUpdate as Any? ?? "nil"]
+            if let v = r["bubble"] as? String { app.windows.update = v.isEmpty ? nil : v }
+            let bubble = app.main.sidebar.updateButton
+            if r["press"] as? Bool == true { bubble?.performClick(nil) }
+            return ["bubble": bubble?.toolTip ?? "", "current": Release.current, "ready": u.ready?.version ?? "", "menu": u.menuTitle, "log": u.log, "auto": app.state.autoUpdate as Any? ?? "nil"]
         case "sheet":
             guard let s = window.attachedSheet else { return ["open": false] }
             func walk(_ v: NSView) -> [NSButton] { (v as? NSButton).map { [$0] } ?? v.subviews.flatMap(walk) }

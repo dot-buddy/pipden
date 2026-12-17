@@ -12,6 +12,9 @@ final class Windows {
     private(set) lazy var visits = Visits { [weak self] in self?.all ?? [] }
     /// Account of the Claude seen last. Kept when the selected tab has none.
     var account: StatusLine.Account?
+    /// A new version that can be installed. Shown above the character.
+    var update: String? { didSet { all.forEach { $0.sidebar.show(update: update) } } }
+    var onUpdate: (() -> Void)?
     /// Claudes that just stopped. Notify only if they are still stopped a moment later.
     private var settling: [UUID: DispatchWorkItem] = [:]
     private var waiting: [Tab] = [], creating = false

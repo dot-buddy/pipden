@@ -10,7 +10,14 @@ final class Updater {
     /// Quits without asking.
     var quit: () -> Void = {}
 
-    private(set) var ready: (version: String, app: URL)?
+    private(set) var ready: (version: String, app: URL)? { didSet { tellNews() } }
+    /// The version to show in the window. nil once there is nothing to install, or the user chose Later: it is installed on quit and stays in the menu.
+    var onNews: (String?) -> Void = { _ in }
+    private var news: String?, later = false
+    private func tellNews() {
+        let now = later || !(asked || state.autoUpdate == true) ? nil : ready?.version
+        if now != news { (news, _) = (now, onNews(now)) }
+    }
     /// The user asked for the version that is ready. One that came by itself is dropped when the setting is turned off.
     private var asked = false
     private var working = false, relaunch = false, calmSince: Date?, readySince = Date(), reminded = false
@@ -44,6 +51,7 @@ final class Updater {
     }
 
     private func tick() {
+        tellNews()   // the setting may have changed
         guard state.autoUpdate == true else { return calmSince = nil }
         guard let ready else {
             // Wait a minute after launch: the network may not be up yet.
@@ -92,7 +100,8 @@ final class Updater {
                 }
                 if !asked, (try? String(contentsOf: Self.failed, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) == r.version { return }
                 let app = try await Task.detached { try await r.stage() }.value
-                (ready, self.asked, readySince, reminded) = ((r.version, app), asked, Date(), false)
+                (self.asked, later, readySince, reminded) = (asked, false, Date(), false)
+                ready = (r.version, app)
                 NSLog("pipden: %@ is ready to install", r.version)
                 if asked { await offer() }
             } catch {
@@ -105,7 +114,9 @@ final class Updater {
     private func offer() async {
         guard let ready else { return }
         asked = true
-        if await say(L("pipden \(ready.version) is ready"), note() + "\n" + L("If you choose Later, it is installed when you quit pipden."), L("Restart Now"), L("Later")) { restart() }
+        if await say(L("pipden \(ready.version) is ready"), note() + "\n" + L("If you choose Later, it is installed when you quit pipden."), L("Restart Now"), L("Later")) { return restart() }
+        later = true
+        tellNews()
     }
 
     @discardableResult

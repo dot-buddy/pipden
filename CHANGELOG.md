@@ -2,6 +2,11 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.2
+
+- When a new version is ready, a bubble above the character in the sidebar says so. Click it to install
+- A long list of workspaces scrolls to the one you go to
+
 ## 0.1.1
 
 - ⌘-click opens the right page for links copied from Slack, `<address|text>`, when Claude Code takes the text for part of the address

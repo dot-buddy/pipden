@@ -95,4 +95,17 @@ os.kill(os.getpid(), signal.SIGKILL)
     check("an unsent prompt is kept while its Claude is not back", os.path.exists(kept) and "half a thought" not in app.screen("--surface", logs))
     app("send", "--surface", logs, "--", app.fake_claude(app.home + "/claude three", "idle") + "\\n")
     check("then it is typed back", app.until(lambda: "half a thought" in app.screen("--surface", logs) and not os.path.exists(kept), 30), app.screen("--surface", logs))
+
+    # A list longer than the window follows the selection.
+    app.debug("resize", w=700, h=300)
+    for n in range(12):
+        app("new-workspace", "--name", f"row {n}")
+    refs = re.findall(r"workspace:\d+", app("list"))
+    for ref in (refs[-1], refs[0]):
+        app("select-workspace", "--workspace", ref)
+        check(f"the list shows {ref} when it is selected", app.until(lambda: app.debug("info").get("listed"), 5), app("list"))
+    app("select-workspace", "--workspace", refs[-1])
+    app("new-workspace", "--name", "newest", "--focus", "true")
+    time.sleep(1)
+    check("the list shows a new workspace at its end", "* " in app("list").split("newest")[0].splitlines()[-1] and app.debug("info").get("listed"), app("list"))
 check.end()

@@ -59,12 +59,19 @@ extension NSWindow {
 final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
     private let store: Store
     private let table = SidebarTable()
-    private let footer = UsageView(), den = PipDen()
+    private let footer = UsageView(), den = PipDen(), bubble = UpdateBubble()
     /// No usage, no room for it: the numbers only exist when a Claude hook writes them. A gap stays, or the character's feet touch the window's edge.
     private static let noUsage: CGFloat = 8
     private lazy var footerHeight = footer.heightAnchor.constraint(equalToConstant: Self.noUsage)
     private let scroll = NSScrollView()
+    private lazy var bubbleHeight = bubble.heightAnchor.constraint(equalToConstant: 0)
+    private lazy var listBottom = scroll.bottomAnchor.constraint(equalTo: bubble.topAnchor)
+    private lazy var bubbleBottom = bubble.bottomAnchor.constraint(equalTo: den.topAnchor)
     private var shown: [UUID] = []
+    /// The selection the list was last scrolled to. Only a change scrolls, so the user can look around.
+    private var followed: UUID?
+    /// Rows are still sliding, so their places are not final. `missed`: a scroll happened meanwhile and is repeated at the end.
+    private var sliding = 0, missed = false
     /// The row being dragged. A copy follows the hand; the row in the list stays as a gap.
     private var lifted: (ws: Workspace, view: WorkspaceRow, grab: CGFloat)?
     /// The row that would receive a dragged tab.
@@ -102,14 +109,16 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
         table.menu = NSMenu()
         table.menu?.delegate = self
         scroll.documentView = table
-        for v in [scroll, den, footer] {
+        for v in [scroll, den, footer, bubble] {
             v.translatesAutoresizingMaskIntoConstraints = false
             addSubview(v)
         }
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: topAnchor, constant: 40),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6), scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            scroll.bottomAnchor.constraint(equalTo: den.topAnchor),
+            listBottom,
+            bubble.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12), bubble.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            bubbleHeight, bubbleBottom,
             den.leadingAnchor.constraint(equalTo: leadingAnchor), den.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -1),
             den.bottomAnchor.constraint(equalTo: footer.topAnchor), den.heightAnchor.constraint(equalToConstant: PipDen.height),
             footer.leadingAnchor.constraint(equalTo: leadingAnchor), footer.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -142,6 +151,7 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
 
     func reload() {
         den.show(store.allTabs.compactMap { $0.claude?.phase })
+        placeBubble()   // another character, another height
         let ids = store.workspaces.map(\.id)
         if let a = armed, !ids.contains(a) || store.workspace(a).map({ mustAsk?($0) != true }) == true { armed = nil }
         if let l = lifted, !ids.contains(l.ws.id) { settle() }
@@ -156,6 +166,11 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
         let resized = IndexSet(ids.indices.filter { table.rect(ofRow: $0).height - 2 != height(store.workspaces[$0]) })
         // Change heights at once. Animating them during a slide leaves rows stuck at an in-between size.
         if !resized.isEmpty { Motion.run(0) { table.noteHeightOfRows(withIndexesChanged: resized) } }
+        if lifted == nil, table.window != nil, let id = store.selected?.id, id != followed, let row = ids.firstIndex(of: id) {
+            (followed, missed) = (id, sliding > 0)
+            layoutSubtreeIfNeeded()
+            table.scrollRowToVisible(row)
+        }
     }
 
     /// Moves only the rows that changed: removed rows fade out, new ones fade in, the rest slide.
@@ -164,7 +179,8 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
             shown = ids
             return table.reloadData()
         }
-        Motion.run {
+        sliding += 1
+        Motion.run(0.2, {
             table.beginUpdates()
             for i in shown.indices.reversed() where !ids.contains(shown[i]) {
                 shown.remove(at: i)
@@ -181,7 +197,13 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
                 }
             }
             table.endUpdates()
-        }
+        }, done: { [weak self] in
+            guard let self else { return }
+            sliding -= 1
+            guard sliding == 0, missed else { return }
+            missed = false
+            if let row = followed.flatMap({ self.shown.firstIndex(of: $0) }) { table.scrollRowToVisible(row) }
+        })
     }
 
     func show(_ usage: Usage?) {
@@ -191,7 +213,31 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
     }
     func show(_ account: StatusLine.Account?) { if footer.account != account { footer.account = account } }
     /// Reads the chosen character again.
-    func dress() { den.wear(Chara.pick(chara())) }
+    func dress() {
+        den.wear(Chara.pick(chara()))
+        placeBubble()
+    }
+
+    /// A new version of pipden that can be installed. The character says so.
+    func show(update version: String?) {
+        guard bubble.version != version else { return }
+        bubble.version = version
+        placeBubble()
+    }
+    var onUpdate: (() -> Void)? { get { bubble.onPress } set { bubble.onPress = newValue } }
+    /// For testing.
+    var showsSelected: Bool { store.selected.flatMap { shown.firstIndex(of: $0.id) }.map { table.visibleRect.contains(table.rect(ofRow: $0)) } ?? false }
+    var updateButton: NSButton? { bubble.isHidden ? nil : bubble }
+    private func placeBubble() {
+        let on = !bubble.isHidden, height = on ? UpdateBubble.height : 0, bottom = on ? max(0, den.headroom - 3) : 0
+        guard bubbleHeight.constant != height || bubbleBottom.constant != bottom else { return }
+        // A list scrolled to its end stays there, or the bubble would cover the last row.
+        let atEnd = table.visibleRect.maxY >= table.bounds.maxY - 1
+        (bubbleHeight.constant, bubbleBottom.constant, listBottom.constant) = (height, bottom, on ? -6 : 0)
+        guard atEnd, table.numberOfRows > 0 else { return }
+        layoutSubtreeIfNeeded()
+        table.scrollRowToVisible(table.numberOfRows - 1)
+    }
 
     // A visitor (`Visits`). It stands on the line above the usage, at its right end.
     var charaID: String { den.charaID }
@@ -659,6 +705,11 @@ final class PipDen: NSView {
 
     func wear(_ c: Chara) { chara = c; refresh() }
     var charaID: String { chara.id }
+    /// Empty space above the character's head.
+    var headroom: CGFloat {
+        let c = total == 0 ? .pip : chara
+        return Self.height - c.foot.y * c.dot(window?.backingScaleFactor ?? 2)
+    }
 
     /// Where the text can end while a visitor is here, if the character is free for one. Work may start or stop during the visit, so it counts the longest text.
     var freeFrom: CGFloat? {
@@ -731,6 +782,58 @@ final class PipDen: NSView {
             l.draw(at: NSPoint(x: 53, y: y))
             y += l.size().height
         }
+    }
+}
+
+/// What the character says when a new version is ready. Click to install it.
+@MainActor
+final class UpdateBubble: NSButton {
+    static let height: CGFloat = 25
+    /// Size of the steps at the corners and the tail, the same as Pip's dots.
+    private static let dot: CGFloat = 2, tail: CGFloat = 6
+    private static let font = NSFont.systemFont(ofSize: 9, weight: .semibold)
+    var onPress: (() -> Void)?
+    var version: String? {
+        didSet {
+            isHidden = version == nil
+            toolTip = version.map { L("Install pipden \($0)") }
+        }
+    }
+    private var hover = false { didSet { needsDisplay = true } }
+
+    init() {
+        super.init(frame: .zero)
+        (title, isBordered, isHidden, refusesFirstResponder) = (L("Update available"), false, true, true)
+        (target, action) = (self, #selector(press))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize { NSSize(width: ceil(text.size().width) + 16, height: NSView.noIntrinsicMetric) }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    override func mouseEntered(with e: NSEvent) { hover = true }
+    override func mouseExited(with e: NSEvent) { hover = false }
+    @objc private func press() { onPress?() }
+
+    private var text: NSAttributedString { NSAttributedString(string: title, attributes: [.font: Self.font, .foregroundColor: NSColor.ink]) }
+
+    /// The box with stepped corners and a tail that points at the character's head, made smaller by `inset`.
+    private func shape(_ inset: CGFloat) -> [NSRect] {
+        let d = Self.dot, box = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height - Self.tail).insetBy(dx: inset, dy: inset)
+        let x = PipDen.foot - frame.minX
+        // The tail gets one step narrower per row. Inside, it starts higher to open the box's lower edge.
+        let steps = (0..<3).map { i in NSRect(x: x - CGFloat(3 - i) * d + inset, y: bounds.height - Self.tail + CGFloat(i) * d - inset, width: CGFloat(3 - i) * 2 * d - 2 * inset, height: d) }
+        return [box.insetBy(dx: d, dy: 0), box.insetBy(dx: 0, dy: d)] + steps.filter { $0.width > 0 }
+    }
+
+    override func draw(_ dirty: NSRect) {
+        (hover || isHighlighted ? NSColor.product : .inkMuted).setFill()
+        shape(0).forEach { $0.fill() }
+        (isHighlighted ? NSColor.chromeLine : .chromeRaised).setFill()
+        shape(1).forEach { $0.fill() }
+        let s = text.size()
+        text.draw(at: NSPoint(x: 8, y: ((bounds.height - Self.tail - s.height) / 2).rounded()))
     }
 }
 

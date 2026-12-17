@@ -45,7 +45,7 @@ curl -fsSL https://raw.githubusercontent.com/dot-buddy/pipden/main/install.sh | 
 
 pipden은 서명은 돼 있지만 Apple 공증은 받지 않았어요. [Releases](https://github.com/dot-buddy/pipden/releases)의 zip을 브라우저로 받으면 macOS가 첫 실행을 막아요. **시스템 설정 > 개인정보 보호 및 보안**에서 **그래도 열기**를 누르면 돼요. 위 명령으로 설치하면 이 과정이 없어요.
 
-처음 켜면 자동으로 업데이트할지 물어봐요. 새 버전은 모든 세션이 쉬고 자리를 비웠을 때나 앱을 끌 때만 설치해요. 새 버전이 켜지지 않으면 이전 버전으로 돌아와요.
+처음 켜면 자동으로 업데이트할지 물어봐요. 새 버전은 모든 세션이 쉬고 자리를 비웠을 때나 앱을 끌 때만 설치해요. 바로 바꾸고 싶으면 Pip 위의 **Update available** 말풍선을 누르면 돼요. 새 버전이 켜지지 않으면 이전 버전으로 돌아와요.
 
 ### 권한
 

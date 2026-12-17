@@ -96,6 +96,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
     func start(like other: MainWindow?) {
         keepFrame()
         sidebar.dress()
+        sidebar.onUpdate = { [weak self] in self?.app.onUpdate?() }
+        sidebar.show(update: app.update)
         if let c = other?.background ?? (window.effectiveAppearance.isDark ? nil : GhosttyApp.shared.background) { paint(c) }
         showSelected()
         store.changed()
