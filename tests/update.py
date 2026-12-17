@@ -24,8 +24,8 @@ class GitHub(http.server.BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", "/releases/tag/v" + latest)
             return self.end_headers()
-        path = releases + "/" + os.path.basename(self.path)
-        data = b"page" if "/tag/" in self.path else open(path, "rb").read() if os.path.exists(path) else None
+        name = {n: n for n in os.listdir(releases)}.get(os.path.basename(self.path))   # only what is in the folder
+        data = b"page" if "/tag/" in self.path else open(f"{releases}/{name}", "rb").read() if name else None
         self.send_response(404 if data is None else 200)
         self.send_header("Content-Length", str(len(data or b"")))
         self.end_headers()
