@@ -1,5 +1,5 @@
 // Signs a release zip for the updater: prints the base64 Ed25519 signature of the file.
-//   UPDATE_SIGNING_KEY=<base64 private key> swift scripts/sign-update.swift pipden-1.2.3.zip > pipden-1.2.3.zip.sig
+//   UPDATE_SIGNING_KEY=<base64 private key> swift scripts/sign-update.swift pipden-1.2.3.zip > pipden-1.2.3.zip.sig2
 // With --public-key instead of a file: prints the public key that belongs to UPDATE_SIGNING_KEY.
 // With --new-key instead of a file: prints a new private key and its public key (publicKey in Sources/pipden/App/Release.swift), one per line.
 import CryptoKit

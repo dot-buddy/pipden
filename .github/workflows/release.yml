@@ -70,18 +70,21 @@ jobs:
       - name: Sign the download for the updater
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          OLD_KEY: ${{ secrets.UPDATE_SIGNING_KEY_OLD }}   # versions before 0.1.3 accept only this one, as .sig
         run: |
           zip="pipden-${GITHUB_REF_NAME#v}.zip"
           ditto -c -k --keepParent app/pipden.app "$zip"
           grep -qF "\"$(swift scripts/sign-update.swift --public-key)\"" Sources/pipden/App/Release.swift || { echo "::error::UPDATE_SIGNING_KEY does not belong to the public key in Release.swift"; exit 1; }
-          swift scripts/sign-update.swift "$zip" > "$zip.sig"
+          swift scripts/sign-update.swift "$zip" > "$zip.sig2"
+          [ "$(UPDATE_SIGNING_KEY="$OLD_KEY" swift scripts/sign-update.swift --public-key)" = "qzv2rySWxaZpOCyeZm14+rFbsfl6a/gIBxtiqwnxLHw=" ] || { echo "::error::UPDATE_SIGNING_KEY_OLD is not the first key"; exit 1; }
+          UPDATE_SIGNING_KEY="$OLD_KEY" swift scripts/sign-update.swift "$zip" > "$zip.sig"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
           ./scripts/release-notes.sh "$v" > notes.md
-          gh release create "$GITHUB_REF_NAME" "pipden-$v.zip" "pipden-$v.zip.sig" --title "pipden $v" --notes-file notes.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" "pipden-$v.zip" "pipden-$v.zip.sig2" "pipden-$v.zip.sig" --title "pipden $v" --notes-file notes.md --verify-tag
       - name: The one-line installer gets this version
         run: |
           PIPDEN_DEST="$RUNNER_TEMP/installed" PIPDEN_NO_OPEN=1 ./install.sh

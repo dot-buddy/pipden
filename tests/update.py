@@ -3,7 +3,7 @@
 
   python3 -I tests/update.py dist/pipden.app
 """
-import base64, http.server, json, os, plistlib, shutil, sys, threading
+import http.server, json, os, plistlib, shutil, sys, threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app import App, Checks, SESSION, run
@@ -57,12 +57,15 @@ def release(version, program=None, signed=True):
     stamp(bundle, version)
     archive = f"{releases}/pipden-{version}.zip"
     run("ditto", "-c", "-k", "--keepParent", bundle, archive)
-    App.write(archive + ".sig", run("swift", SIGN, archive, env=dict(os.environ, UPDATE_SIGNING_KEY=private)).stdout if signed else base64.b64encode(bytes(64)).decode())
+    sign = lambda key: run("swift", SIGN, archive, env=dict(os.environ, UPDATE_SIGNING_KEY=key)).stdout
+    App.write(archive + ".sig2", sign(private if signed else old_private))   # not signed: with the key of versions before 0.1.3
+    App.write(archive + ".sig", sign(old_private))
     latest = version
 
 
 check = Checks()
 private, public = run("swift", SIGN, "--new-key").stdout.split()
+old_private, old_public = run("swift", SIGN, "--new-key").stdout.split()
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with App(sys.argv[1]) as app:

@@ -3,15 +3,15 @@ import CryptoKit
 
 /// Finding, checking and unpacking a new version. The same scheme as Dot Buddy's Update.swift.
 ///
-/// Release side (.github/workflows/release.yml): the zip is signed with an Ed25519 key and the signature is uploaded next to it as <zip>.sig.
-/// This side: the latest tag on github.com, the zip and its .sig, then the signature, bundle id, version and code signature of the app inside.
+/// Release side (.github/workflows/release.yml): the zip is signed with an Ed25519 key and the signature is uploaded next to it as <zip>.sig2. (<zip>.sig is made with the first key, for versions before 0.1.3, which know only that one.)
+/// This side: the latest tag on github.com, the zip and its .sig2, then the signature, bundle id, version and code signature of the app inside.
 /// Nothing but the app version (User-Agent) is sent.
 struct Release: Sendable {
     let version: String, page: URL, zip: URL, sig: URL
 
     static let repo = "https://github.com/dot-buddy/pipden"
     private static let base = Env.test("PIPDEN_UPDATE_BASE") ?? repo
-    private static let publicKey = Env.test("PIPDEN_UPDATE_KEY") ?? "qzv2rySWxaZpOCyeZm14+rFbsfl6a/gIBxtiqwnxLHw="
+    private static let publicKey = Env.test("PIPDEN_UPDATE_KEY") ?? "6j5CIdTgc1vfx8kSBWgiMEYS/QOHTCH6bJBpAU2nzoM="
 
     static var current: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
     /// Built by the release workflow. A copy built from source never replaces itself.
@@ -41,7 +41,7 @@ struct Release: Sendable {
         guard let page = res.url, page.path.contains("/releases/tag/") else { throw Failure.none }   // no release yet: it stays on /releases
         let tag = page.lastPathComponent, v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         guard v.range(of: #"^\d+(\.\d+){1,3}$"#, options: .regularExpression) != nil,
-              let zip = URL(string: "\(base)/releases/download/\(tag)/pipden-\(v).zip"), let sig = URL(string: zip.absoluteString + ".sig") else { throw Failure.none }
+              let zip = URL(string: "\(base)/releases/download/\(tag)/pipden-\(v).zip"), let sig = URL(string: zip.absoluteString + ".sig2") else { throw Failure.none }
         return Release(version: v, page: page, zip: zip, sig: sig)
     }
 

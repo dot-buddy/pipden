@@ -73,4 +73,4 @@ One change each. Describe what a user will notice, and add a line to `CHANGELOG.
 2. `git tag v$(cat VERSION) && git push origin v$(cat VERSION)`
 3. Approve the `release` environment when the run asks for it. The run then signs, publishes, and installs the result once with `install.sh`.
 
-The environment holds `SIGNING_P12`, `SIGNING_P12_PASSWORD` and `UPDATE_SIGNING_KEY`. Installed copies accept only these keys, so they must never be lost or replaced.
+The environment holds `SIGNING_P12`, `SIGNING_P12_PASSWORD`, `UPDATE_SIGNING_KEY` and `UPDATE_SIGNING_KEY_OLD`. Installed copies accept only these, so they must never be lost. The certificate never changes. The update key was replaced once, in 0.1.3: newer versions read `<zip>.sig2`, older ones `<zip>.sig`, made with the old key. To replace it again, do the same with another file name.
