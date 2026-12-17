@@ -454,8 +454,15 @@ final class TerminalView: NSView, NSMenuItemValidation {
                 "com.raphaelamorim.rio", "com.cmuxterm.", "org.python.PythonLauncher", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.automator"].contains(where: id.hasPrefix)
     }
 
+    /// Slack writes links as <address|text>. Claude Code marks "address|te" up to the first space as one link (2.1.350), which is the wrong address. A "|" is not allowed in an address, but some sites use it after the "?".
+    static func withoutLabel(_ link: String) -> String {
+        link.replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://[^?|]*)\\|.*$", with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://[^|]*)\\|[ -~]*[^ -~].*$", with: "$1", options: .regularExpression)
+    }
+
     /// Decides what to open from the clicked text. "a.swift:12" is a file (not an address like a.swift), and Korean stuck to the end ("a.png이고") is removed. nil if there is no such file.
     static func linkTarget(_ raw: String, base: String) -> URL? {
+        let raw = withoutLabel(raw)
         // "https://…" is always an address. A folder named "https:" must not turn it into a file.
         let isAddress = raw.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) != nil
         // Files: cut the Korean at the end one letter at a time until a file is there. A list of endings is never complete ("이고" was missing, 2026-12-16).

@@ -25,7 +25,9 @@ with App(sys.argv[1]) as app:
         check(f"shortcut, {who}", got.get("title") == want, got)
 
     app.write(app.home + "/a.txt", "hi")
-    for text, want in [("https://example.com/x", "https://example.com/x"), ("a.txt:12", f"file://{app.home}/a.txt"), ("missing.txt", "")]:
+    for text, want in [("https://example.com/x", "https://example.com/x"), ("a.txt:12", f"file://{app.home}/a.txt"), ("missing.txt", ""),
+                       ("https://example.com/3|\uc548\ub0b4", "https://example.com/3"), ("https://example.com/3|the", "https://example.com/3"), ("https://example.com/3?a=1|\uc548\ub0b4", "https://example.com/3?a=1"),
+                       ("https://example.com/css?family=A|B", "https://example.com/css?family=A%7CB")]:
         got = app.debug("link", text=text, base=app.home)
         check(f"link {text}", got.get("url", "?").replace("file:///private", "file://") == want.replace("file:///private", "file://"), got)
 

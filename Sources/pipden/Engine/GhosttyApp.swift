@@ -163,7 +163,7 @@ final class GhosttyApp {
         case GHOSTTY_ACTION_MOUSE_OVER_LINK:
             let m = a.mouse_over_link
             let link = m.url.flatMap { m.len > 0 ? String(decoding: UnsafeRawBufferPointer(start: $0, count: Int(m.len)), as: UTF8.self) : nil }
-            onMain { view?.onLink?(link) }
+            onMain { view?.onLink?(link.map(TerminalView.withoutLabel)) }
         case GHOSTTY_ACTION_RING_BELL:
             break
         case GHOSTTY_ACTION_DESKTOP_NOTIFICATION:

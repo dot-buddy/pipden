@@ -2,6 +2,10 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.1
+
+- ⌘-click opens the right page for links copied from Slack, `<address|text>`, when Claude Code takes the text for part of the address
+
 ## 0.1.0
 
 The first public version.
