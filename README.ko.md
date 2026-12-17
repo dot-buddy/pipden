@@ -97,4 +97,4 @@ Claude 대화는 `~/.claude`에 그대로 있어요. 어느 터미널에서든 `
 
 pipden은 독립 프로젝트예요. Anthropic이나 Ghostty 프로젝트가 만들거나 보증하지 않아요.
 
-코드는 [MIT License](LICENSE)예요. 캐릭터와 아이콘은 [Dot Buddy](https://github.com/doldoldol21/dot-buddy)의 것이고 [CC BY-NC 4.0](art/LICENSE-dot-buddy.md)이라, 팔거나 파는 물건에 쓸 수 없어요. pipden에 들어간 다른 분들의 작업은 [NOTICE.md](NOTICE.md)에 있어요.
+코드는 [MIT License](LICENSE)예요. 캐릭터와 아이콘은 [Dot Buddy](https://github.com/dot-buddy/dot-buddy)의 것이고 [CC BY-NC 4.0](art/LICENSE-dot-buddy.md)이라, 팔거나 파는 물건에 쓸 수 없어요. pipden에 들어간 다른 분들의 작업은 [NOTICE.md](NOTICE.md)에 있어요.

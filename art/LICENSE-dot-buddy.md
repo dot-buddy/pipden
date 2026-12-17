@@ -6,7 +6,7 @@ The files in this folder (character SVGs, stickers, emoji, hat renders and the D
 [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](https://creativecommons.org/licenses/by-nc/4.0/).
 
 - **You can** use them for yourself and share them: emoji in your team's Slack or Discord, stickers for your laptop,
-  a wallpaper, a blog post, a fan drawing. Credit "Dot Buddy" with a link to https://github.com/doldoldol21/dot-buddy
+  a wallpaper, a blog post, a fan drawing. Credit "Dot Buddy" with a link to https://github.com/dot-buddy/dot-buddy
 - **Ask first** before selling anything made with them (stickers, shirts, keycaps, prints) or selling the font.
   Open an issue in this repository: https://github.com/dot-buddy/characters/issues
 

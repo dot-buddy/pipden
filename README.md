@@ -97,4 +97,4 @@ Bugs and ideas go to [Issues](https://github.com/dot-buddy/pipden/issues), secur
 
 pipden is an independent project. It is not made or endorsed by Anthropic or the Ghostty project.
 
-The code is under the [MIT License](LICENSE). The character and the icon are from [Dot Buddy](https://github.com/doldoldol21/dot-buddy), [CC BY-NC 4.0](art/LICENSE-dot-buddy.md): do not sell them or use them in something you sell. Other people's work in pipden is listed in [NOTICE.md](NOTICE.md).
+The code is under the [MIT License](LICENSE). The character and the icon are from [Dot Buddy](https://github.com/dot-buddy/dot-buddy), [CC BY-NC 4.0](art/LICENSE-dot-buddy.md): do not sell them or use them in something you sell. Other people's work in pipden is listed in [NOTICE.md](NOTICE.md).
