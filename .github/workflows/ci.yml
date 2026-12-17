@@ -26,8 +26,8 @@ jobs:
           # The bash of macOS (3.2) takes the bytes of a following "…" for part of the variable's name. shellcheck does not know.
           if grep -nP '\$[A-Za-z_]\w*[^\x00-\x7F]' install.sh scripts/*.sh; then exit 1; fi
       - name: Code is in English
-        # TerminalView.swift names the Korean word endings it cuts off links.
-        run: if grep -rnP '\p{Hangul}' Sources scripts tests install.sh .github --exclude=TerminalView.swift; then exit 1; fi
+        # TerminalView.swift names the Korean word endings it cuts off links. site.py holds the words of the Korean page.
+        run: if grep -rnP '\p{Hangul}' Sources scripts tests install.sh .github --exclude=TerminalView.swift --exclude=site.py; then exit 1; fi
       - name: Pre-check rules
         run: python3 -I tests/test_precheck.py
 
