@@ -74,3 +74,4 @@ One change each. Describe what a user will notice, and add a line to `CHANGELOG.
 3. Approve the `release` environment when the run asks for it. The run then signs, publishes, and installs the result once with `install.sh`.
 
 The environment holds `SIGNING_P12`, `SIGNING_P12_PASSWORD` and `UPDATE_SIGNING_KEY`. Installed copies accept only these keys, so they must never be lost or replaced.
+
