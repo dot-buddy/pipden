@@ -25,11 +25,36 @@ with App(sys.argv[1]) as app:
         check(f"shortcut, {who}", got.get("title") == want, got)
 
     app.write(app.home + "/a.txt", "hi")
-    for text, want in [("https://example.com/x", "https://example.com/x"), ("a.txt:12", f"file://{app.home}/a.txt"), ("missing.txt", ""),
+    os.mkdir(app.home + "/code-1")
+    for text, want in [("code-1/ \uc5d0 \uc788\uc5b4\uc694.", f"file://{app.home}/code-1/"), ("code-1/\uc5d0", f"file://{app.home}/code-1/"), ("code-1/\uc5c6\ub2e4", ""), ("https://example.com/x", "https://example.com/x"), ("a.txt:12", f"file://{app.home}/a.txt"), ("missing.txt", ""),
                        ("https://example.com/3|\uc548\ub0b4", "https://example.com/3"), ("https://example.com/3|the", "https://example.com/3"), ("https://example.com/3?a=1|\uc548\ub0b4", "https://example.com/3?a=1"),
                        ("https://example.com/css?family=A|B", "https://example.com/css?family=A%7CB")]:
         got = app.debug("link", text=text, base=app.home)
         check(f"link {text}", got.get("url", "?").replace("file:///private", "file://") == want.replace("file:///private", "file://"), got)
+
+    # A path in a sentence: what the mouse finds there, and Finder with the option key or from the right-click menu.
+    def find(line, **k):
+        app("send", "--", f"clear; printf '\\n\\n%s\\n' '{line}'\\n")
+        app.until(lambda: app.screen().strip().startswith(line[:8]))
+        for y in range(12, 120, 8):
+            got = app.debug("linkClick", at=[60, y], **k)
+            if got.get("opened") or got.get("revealed"):
+                return got, y
+        return got, 0
+    folder = app.home + "/code-1/"
+    same = lambda a, b: [x.replace("/private/", "/").rstrip("/") for x in a] == [x.replace("/private/", "/").rstrip("/") for x in b]
+    got, y = find(folder + " \uc5d0 \uc788\uc5b4\uc694.")
+    check("a folder in a Korean sentence opens", same(got.get("opened", []), [folder]), got)
+    app.debug("linkClick", at=[60, y], hover=True)
+    check("only the folder is the link", app.debug("pointing").get("text", "").strip() == folder, app.debug("pointing"))
+    got, y = find(app.home + "/a.txt")
+    check("a file opens", same(got.get("opened", []), [app.home + "/a.txt"]), got)
+    got, y = find(app.home + "/a.txt", option=True)
+    check("with the option key it is shown in Finder", same(got.get("revealed", []), [app.home + "/a.txt"]) and not got.get("opened"), got)
+    got = app.debug("linkClick", at=[60, y], menu="Show in Finder")
+    check("the right-click menu shows it in Finder", same(got.get("revealed", []), [app.home + "/a.txt"]), got)
+    got = app.debug("linkClick", at=[60, 400], menu="Show in Finder")
+    check("but not where there is no file", got.get("items") == ["Copy", "Paste"], got)
 
     app.debug("board", set="echo one\necho two\n")
     app.debug("drop")

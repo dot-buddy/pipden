@@ -1,8 +1,8 @@
 diff --git a/src/config/url.zig b/src/config/url.zig
-index d2b1dd2..e51ae59 100644
+index d2b1dd2..e377f9b 100644
 --- a/src/config/url.zig
 +++ b/src/config/url.zig
-@@ -32,24 +32,35 @@ const ipv6_url_pattern =
+@@ -32,24 +32,45 @@ const ipv6_url_pattern =
      \\(?:\[[:0-9a-fA-F]+(?:[:0-9a-fA-F]*)+\](?::[0-9]+)?)
  ;
  
@@ -10,6 +10,16 @@ index d2b1dd2..e51ae59 100644
 +// them in. A Hangul syllable right after a file extension ends the match.
 +const not_particle =
 +    \\(?!(?<=\.[A-Za-z]|\.[A-Za-z][A-Za-z0-9]|\.[A-Za-z][A-Za-z0-9]{2}|\.[A-Za-z][A-Za-z0-9]{3}|\.[A-Za-z][A-Za-z0-9]{4})[가-힣])
++;
++
++// pipden: A folder is followed by its particle too ("src/에 있어요"). No folder is named like that.
++const not_folder_particle =
++    \\(?!(?<=\/)(?:으로|에서|에는|에도|까지|부터|이에요|예요|입니다|이고|이며|이나|인데|하고|을|를|이|가|은|는|에|의|로|와|과|도|만)(?![\w\/\-]))
++;
++
++// pipden: After a space, Korean belongs to the path only if those words lead to a "/" or an extension ("/새 폴더/a"). Otherwise it is the sentence going on ("/src/ 에 있어요.").
++const not_prose =
++    \\(?!(?![가-힣][\w\-]*(?: [가-힣0-9][\w\-]*)*(?:\/|\.[A-Za-z0-9]))[가-힣])
 +;
 +
  const scheme_url_chars =
@@ -20,30 +30,86 @@ index d2b1dd2..e51ae59 100644
  
  const path_chars =
 -    \\[\w\-.~:\/?#@!$&*+;=%]
-+    "(?:" ++ not_particle ++
++    "(?:" ++ not_particle ++ not_folder_particle ++
 +    \\[\w\-.~:\/?#@!$&*+;=%])
  ;
  
  const path_chars_no_dot =
 -    \\[\w\-~:\/?#@!$&*+;=%]
-+    "(?:" ++ not_particle ++
++    "(?:" ++ not_particle ++ not_folder_particle ++
 +    \\[\w\-~:\/?#@!$&*+;=%])
  ;
  
  const path_segment_chars =
 -    \\[\w\-.~:?#@!$&*+;=%]
-+    "(?:" ++ not_particle ++
++    "(?:" ++ not_particle ++ not_folder_particle ++
 +    \\[\w\-.~:?#@!$&*+;=%])
  ;
  
  const path_segment_chars_no_dot =
 -    \\[\w\-~:?#@!$&*+;=%]
-+    "(?:" ++ not_particle ++
++    "(?:" ++ not_particle ++ not_folder_particle ++
 +    \\[\w\-~:?#@!$&*+;=%])
  ;
  
  const optional_bracketed_word_suffix =
-@@ -251,6 +262,31 @@ test "url regex" {
+@@ -89,7 +110,7 @@ const non_dotted_path_lookahead =
+ 
+ const single_spaced_path_no_dot_segment =
+     \\ (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
+-++ path_chars_no_dot ++
++++ not_prose ++ path_chars_no_dot ++
+     "+";
+ 
+ const single_spaced_path_no_dot_segments =
+@@ -106,7 +127,7 @@ const malformed_spaced_path_lookahead =
+ 
+ const dotted_path_space_dir_segment_no_dot_tail =
+     \\(?:(?<!:) (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
+-++ path_chars_no_dot ++
++++ not_prose ++ path_chars_no_dot ++
+     "+" ++
+     single_spaced_path_no_dot_segments ++
+     "/" ++
+@@ -115,7 +136,7 @@ const dotted_path_space_dir_segment_no_dot_tail =
+ 
+ const dotted_path_space_dir_segment_dotted_tail =
+     \\(?:(?<!:) (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
+-++ path_chars_no_dot ++
++++ not_prose ++ path_chars_no_dot ++
+     "+" ++
+     single_spaced_path_no_dot_segments ++
+     "/" ++
+@@ -129,7 +150,7 @@ const dotted_path_space_dir_prefix_segments =
+ 
+ const dotted_path_space_file_segment =
+     \\(?:(?<!:) (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
+-++ path_chars_no_dot ++
++++ not_prose ++ path_chars_no_dot ++
+     "+" ++
+     single_spaced_path_no_dot_segments ++
+     "\\." ++
+@@ -138,7 +159,7 @@ const dotted_path_space_file_segment =
+ 
+ const dotted_path_space_single_file_segment =
+     \\(?:(?<!:) (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
+-++ path_chars_no_dot ++
++++ not_prose ++ path_chars_no_dot ++
+     "+\\." ++
+     path_chars ++
+     "*)";
+@@ -152,7 +173,9 @@ const dotted_path_space_suffix =
+     "(?:" ++ dotted_path_space_dir_segment_dotted_tail ++ "|" ++ dotted_path_space_file_segment ++ ")";
+ 
+ const any_path_space_segments =
+-    \\(?:(?<!:) (?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)[\w\-.~:\/?#@!$&*+;=%]+)*
++    \\(?:(?<!:) (?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
++++ not_prose ++
++    \\[\w\-.~:\/?#@!$&*+;=%]+)*
+ ;
+ 
+ // Branch 1: URLs with explicit schemes (http, mailto, ftp, etc.).
+@@ -251,6 +274,55 @@ test "url regex" {
              .input = "hello https://example.com world",
              .expect = "https://example.com",
          },
@@ -67,6 +133,30 @@ index d2b1dd2..e51ae59 100644
 +        .{
 +            .input = "주소는 https://example.com을 봐",
 +            .expect = "https://example.com",
++        },
++        .{
++            .input = "파일은 /Users/me/Downloads/2026-12-17/code-security/ 에 있어요.",
++            .expect = "/Users/me/Downloads/2026-12-17/code-security/",
++        },
++        .{
++            .input = "파일은 /Users/me/Downloads/code-security/에 있어요",
++            .expect = "/Users/me/Downloads/code-security/",
++        },
++        .{
++            .input = "/Users/me/code 에 있고 src/x.ts 도",
++            .expect = "/Users/me/code",
++        },
++        .{
++            .input = "/Users/me/a.txt 파일이 있어요.",
++            .expect = "/Users/me/a.txt",
++        },
++        .{
++            .input = "열기 /Users/me/새 폴더 2/결과 보고서.txt",
++            .expect = "/Users/me/새 폴더 2/결과 보고서.txt",
++        },
++        .{
++            .input = "/Users/me/이전-판/ (고치기 전 파일)",
++            .expect = "/Users/me/이전-판/",
 +        },
 +        .{
 +            .input = "v1.2버전/결과.txt로 저장",

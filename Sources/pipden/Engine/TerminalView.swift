@@ -426,11 +426,11 @@ final class TerminalView: NSView, NSMenuItemValidation {
 
     // MARK: Links
 
-    /// Web addresses open in the default browser, file paths in the default app. Relative paths start from the current folder.
+    /// Web addresses open in the default browser, file paths in the default app, or in Finder with ⌥. Relative paths start from the current folder.
     func openLink(_ raw: String) {
         guard let url = Self.linkTarget(raw, base: pwd ?? startDirectory) else { return NSSound.beep() }
         if url.isFileURL {
-            Self.runs(url) ? Self.reveal(url) : Self.open(url)
+            inFinder || Self.runs(url) ? Self.reveal(url) : Self.open(url)
         } else if ["http", "https", "mailto"].contains(url.scheme?.lowercased()) {
             Self.open(url)
         } else {
@@ -465,13 +465,15 @@ final class TerminalView: NSView, NSMenuItemValidation {
         let raw = withoutLabel(raw)
         // "https://…" is always an address. A folder named "https:" must not turn it into a file.
         let isAddress = raw.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) != nil
+        let particles = "(으로|에서|까지|부터|이에요|예요|입니다|이고|이며|이라|이나|인데|하고|을|를|이|가|은|는|에|의|로|와|과|도|만)"
         // Files: cut the Korean at the end one letter at a time until a file is there. A list of endings is never complete ("이고" was missing, 2026-12-16).
         var tries = [raw]
         while let s = tries.last, let c = s.last, "가"..."힣" ~= c || " ,.".contains(c), tries.count < 40 { tries.append(String(s.dropLast())) }
         // Addresses cannot be checked, so only known endings go, and only right after a letter that is not Korean.
-        let particles = "(으로|에서|까지|부터|이에요|예요|입니다|이고|이며|이라|이나|인데|하고|을|를|이|가|은|는|에|의|로|와|과|도|만)"
         let trimmed = raw.replacingOccurrences(of: "(?<=[!-~])\(particles)$", with: "", options: .regularExpression)
-        for s in tries where !isAddress && !s.isEmpty && (!s.hasSuffix("/") || s == raw) {
+        // A folder is what is left of "src/ is here" or of "src/" with a particle, but not of a missing file in it.
+        func ends(_ s: String) -> Bool { raw.dropFirst(s.count).range(of: "^($| |\(particles)([ ,.]|$))", options: .regularExpression) != nil }
+        for s in tries where !isAddress && !s.isEmpty && (!s.hasSuffix("/") || ends(s)) {
             for p in [s, s.replacingOccurrences(of: ":[0-9]+([:-][0-9]+)?$", with: "", options: .regularExpression)] {
                 let file = URL(fileURLWithPath: (p as NSString).expandingTildeInPath, relativeTo: URL(fileURLWithPath: base, isDirectory: true))
                 if FileManager.default.fileExists(atPath: file.path) { return file }
@@ -482,7 +484,34 @@ final class TerminalView: NSView, NSMenuItemValidation {
         return url
     }
 
+    /// The file or folder at a point: the link there, or else the selected text (the engine selects the word under a right-click).
+    private func file(at e: NSEvent) -> URL? {
+        guard let surface, !tidy() else { return nil }
+        // The engine looks for links only while ⌘ is down, and answers within the call.
+        let p = convert(e.locationInWindow, from: nil), tell = onLink
+        var found: String?
+        onLink = { if let s = $0, !s.isEmpty { found = s } }
+        ghostty_surface_mouse_pos(surface, -1, -1, GHOSTTY_MODS_SUPER)   // it does not look twice at the same cell
+        ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, GHOSTTY_MODS_SUPER)
+        ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, Mods.toGhostty(e.modifierFlags))
+        onLink = tell
+        let text = found ?? selection()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !text.isEmpty, !text.contains(where: \.isNewline), let url = Self.linkTarget(text, base: pwd ?? startDirectory), url.isFileURL else { return nil }
+        return url
+    }
+
+    @objc private func showInFinder(_ item: NSMenuItem) { (item.representedObject as? URL).map(Self.reveal) }
+
     // MARK: Mouse
+
+    /// ⌥ was down at the last click: show the file in Finder.
+    private var inFinder = false
+
+    /// The engine knows a link only by ⌘ alone, so ⌘⌥ is ⌘ to it.
+    private func mods(_ e: NSEvent) -> ghostty_input_mods_e {
+        let f = e.modifierFlags
+        return Mods.toGhostty(f.isSuperset(of: [.command, .option]) ? f.subtracting(.option) : f)
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -509,13 +538,14 @@ final class TerminalView: NSView, NSMenuItemValidation {
     @discardableResult
     private func button(_ e: NSEvent, _ state: ghostty_input_mouse_state_e, _ b: ghostty_input_mouse_button_e) -> Bool {
         guard let surface, !tidy() else { return false }
-        return ghostty_surface_mouse_button(surface, state, b, Mods.toGhostty(e.modifierFlags))
+        inFinder = e.modifierFlags.contains(.option)
+        return ghostty_surface_mouse_button(surface, state, b, mods(e))
     }
 
     private func move(_ e: NSEvent) {
         guard let surface, !tidy() else { return }
         let p = convert(e.locationInWindow, from: nil)
-        ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, Mods.toGhostty(e.modifierFlags))
+        ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, mods(e))
     }
 
     override func mouseDown(with e: NSEvent) {
@@ -564,6 +594,11 @@ final class TerminalView: NSView, NSMenuItemValidation {
         let m = NSMenu()
         m.addItem(withTitle: L("Copy"), action: #selector(copy(_:)), keyEquivalent: "")
         m.addItem(withTitle: L("Paste"), action: #selector(paste(_:)), keyEquivalent: "")
+        if let url = file(at: event) {
+            m.addItem(.separator())
+            let item = m.addItem(withTitle: L("Show in Finder"), action: #selector(showInFinder(_:)), keyEquivalent: "")
+            (item.target, item.representedObject) = (self, url)
+        }
         return m
     }
 
@@ -656,7 +691,13 @@ final class TerminalView: NSView, NSMenuItemValidation {
         if hasMarkedText() { return }
         let held = Mods.toGhostty(event.modifierFlags).rawValue & mod != 0
         let side = right.map { event.modifierFlags.rawValue & UInt($0) != 0 } ?? true
-        sendKey(held && side ? GHOSTTY_ACTION_PRESS : GHOSTTY_ACTION_RELEASE, event)
+        let pressed = held && side
+        // ⌘⌥ is ⌘ to the engine here too (see mods), or a link under a resting mouse is not found.
+        if pressed, mod == GHOSTTY_MODS_ALT.rawValue, event.modifierFlags.contains(.command) { return }
+        guard let surface else { return }
+        var k = event.ghosttyKey(pressed ? GHOSTTY_ACTION_PRESS : GHOSTTY_ACTION_RELEASE)
+        k.mods = mods(event)
+        _ = ghostty_surface_key(surface, k)
     }
 
     /// AppKit offers ⌘ and ⌃ combinations here first. Engine shortcuts go to the engine, the rest to the menu first.

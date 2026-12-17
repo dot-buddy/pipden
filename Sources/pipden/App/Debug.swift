@@ -171,7 +171,7 @@ enum Debug {
             if !text.isEmpty, let (m, i) = all.first(where: { $0.1.title == text }) { m.performActionForItem(at: m.index(of: i)) }
             return ["items": all.map { ($0.1.state == .on ? "✓" : "") + $0.1.title }]
         case "linkClick":
-            // ⌘-click at a point in the terminal (from the top left). Returns what would open. "hover" only points, to see the underline.
+            // ⌘-click at a point in the terminal (from the top left). Returns what would open. "hover" only points, to see the underline. "option" presses ⌥ and then ⌘ with the mouse resting there. "menu" picks this item of the right-click menu instead.
             let p = (r["at"] as? [Double]) ?? [0, 0]
             var opened: [String] = []
             let real = TerminalView.open
@@ -181,10 +181,23 @@ enum Debug {
             TerminalView.reveal = { revealed.append($0.path) }
             defer { (TerminalView.open, TerminalView.reveal) = (real, show) }
             let at = t.convert(NSPoint(x: p[0], y: t.bounds.height - p[1]), to: nil)
+            if let pick = r["menu"] as? String {
+                guard let e = NSEvent.mouseEvent(with: .rightMouseDown, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1), let m = t.menu(for: e) else { return ["error": "menu"] }
+                if let i = m.items.firstIndex(where: { $0.title == pick }) { m.performActionForItem(at: i) }
+                return ["items": m.items.map(\.title), "revealed": revealed]
+            }
+            let option = r["option"] as? Bool == true
+            func flags(_ code: UInt16, _ mods: NSEvent.ModifierFlags) {
+                NSEvent.keyEvent(with: .flagsChanged, location: at, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                 characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code).map(t.flagsChanged)
+            }
+            defer { if option { flags(0x37, .option); flags(0x3A, []) } }
             for type in [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp] where type == .mouseMoved || r["hover"] as? Bool != true {
-                guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+                guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: !option ? .command : type == .mouseMoved ? [] : [.command, .option], timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return ["error": "event"] }
                 switch type { case .leftMouseDown: t.mouseDown(with: e); case .leftMouseUp: t.mouseUp(with: e); default: t.mouseMoved(with: e) }
+                if option, type == .mouseMoved { flags(0x3A, .option); flags(0x37, [.command, .option]) }
             }
             return ["opened": opened, "revealed": revealed]
         case "pointing": return ["text": pane.pointing ?? ""]
