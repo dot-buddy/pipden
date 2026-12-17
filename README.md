@@ -4,7 +4,27 @@
 
 <p align="center">English | <a href="README.ko.md">한국어</a></p>
 
-**A small macOS terminal for people who keep many Claude Code sessions open.**
+**Twenty tabs open, one of them waiting for you. See which.**
+
+pipden is a small, fast macOS terminal for people who have many things going at once. Quit it or restart the Mac, and your windows and tabs come back. If you use Claude Code, it also shows which session is working and which one needs you, and it brings the conversations back too.
+
+Pip lives at the bottom of the sidebar and is the first to tell you when someone is waiting. Hence the name: pipden, Pip's den.
+
+<p align="center"><img src="docs/media/demo.gif" alt="A session in another workspace asks something and Pip shows it; ⌘2 goes there; after quitting and opening pipden again, the tabs and conversations are back" width="860"></p>
+
+## In any shell
+
+- **Your place is kept.** Quit, crash, reboot: windows, workspaces, tabs and their folders come back. Closed something by mistake? ⌘⇧T.
+- **Everything in reach.** Workspaces on the left, tabs at the top, each with a number. Hold ⌘ or ⌃ to see it. Drag to reorder, colour what matters.
+- **Fast.** The engine is [Ghostty](https://ghostty.org)'s, drawn on the GPU. The app is native Swift without packages.
+- **Scriptable.** `pipden new-tab`, `pipden send`, `pipden read-screen` and more, from any tab.
+- **Quiet.** No account, no statistics. The only connection is the update check, and it asks first.
+
+## With Claude Code
+
+- **See who needs you.** Each workspace and tab shows whether its Claude is running, asking or idle. No hooks and no setup: pipden reads the state Claude Code itself keeps.
+- **Get told, then get there.** A notification when a session finishes or asks. Click it to land on that tab.
+- **Conversations continue.** After a restart, or when you reopen a closed tab, Claude picks up the same conversation.
 
 <p align="center">
   <picture>
@@ -12,13 +32,6 @@
     <img src="docs/media/window-light.png" alt="A pipden window: workspaces on the left with the state of their sessions, tabs at the top, a terminal" width="860">
   </picture>
 </p>
-
-- **See who needs you.** Each workspace and tab shows whether its Claude is running, asking or idle. No hooks and no setup: pipden reads the state Claude Code itself keeps.
-- **Nothing is lost.** Quit, crash, reboot: windows, tabs, folders and Claude conversations come back. Closed something by mistake? ⌘⇧T, and the conversation continues.
-- **Get told, then get there.** A notification when a session finishes or asks. Click it to land on that tab.
-- **Fast.** The engine is [Ghostty](https://ghostty.org)'s, drawn on the GPU. The app is native Swift without packages.
-- **Scriptable.** `pipden new-tab`, `pipden send`, `pipden read-screen` and more, from any tab.
-- **Quiet.** No account, no statistics. The only connection is the update check, and it asks first.
 
 ## Install
 
