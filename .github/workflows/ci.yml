@@ -21,7 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shell scripts
-        run: grep -lE '^#!/bin/bash' install.sh scripts/*.sh | xargs shellcheck
+        run: |
+          grep -lE '^#!/bin/bash' install.sh scripts/*.sh | xargs shellcheck
+          # The bash of macOS (3.2) takes the bytes of a following "…" for part of the variable's name. shellcheck does not know.
+          if grep -nP '\$[A-Za-z_]\w*[^\x00-\x7F]' install.sh scripts/*.sh; then exit 1; fi
       - name: Code is in English
         # TerminalView.swift names the Korean word endings it cuts off links.
         run: if grep -rnP '\p{Hangul}' Sources scripts tests install.sh .github --exclude=TerminalView.swift; then exit 1; fi

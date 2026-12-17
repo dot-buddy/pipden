@@ -40,7 +40,7 @@ main() {
     echo "pipden $VERSION is already installed in $DEST."
   else
     TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-    echo "Downloading pipden $VERSION…"
+    echo "Downloading pipden $VERSION ..."   # ASCII: the bash of macOS (3.2) takes the bytes of "…" for part of the name
     curl -fL --progress-bar -o "$TMP/pipden.zip" "$REPO/releases/download/$TAG/pipden-$VERSION.zip" || die "the download failed."
     ditto -x -k "$TMP/pipden.zip" "$TMP/new"
     signed "$TMP/new/pipden.app" || die "the download is not signed by us. Nothing was installed."
