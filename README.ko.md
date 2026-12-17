@@ -47,6 +47,18 @@ pipden은 서명은 돼 있지만 Apple 공증은 받지 않았어요. [Releases
 
 처음 켜면 자동으로 업데이트할지 물어봐요. 새 버전은 모든 세션이 쉬고 자리를 비웠을 때나 앱을 끌 때만 설치해요. 바로 바꾸고 싶으면 Pip 위의 **Update available** 말풍선을 누르면 돼요. 새 버전이 켜지지 않으면 이전 버전으로 돌아와요.
 
+### Homebrew
+
+```bash
+brew install --cask doldoldol21/tap/pipden
+```
+
+Homebrew로 받은 앱은 인터넷에서 온 파일로 표시돼서, 처음 켤 때 위처럼 **그래도 열기**를 눌러야 해요. 첫 번째 명령으로 이미 설치했다면 그 앱을 그대로 Homebrew로 관리할 수 있어요.
+
+```bash
+brew install --cask --adopt --appdir=~/Applications doldoldol21/tap/pipden
+```
+
 ### 권한
 
 macOS는 탭 안의 프로그램을 pipden으로 봐요. 프로그램이 문서 폴더나 마이크를 처음 쓸 때 pipden 이름으로 물어봐요. 폴더마다 묻는 게 번거로우면 시스템 설정 > 개인정보 보호 및 보안에서 pipden에 **전체 디스크 접근 권한**을 주세요. 그러면 pipden에서 실행하는 모든 프로그램도 그 권한을 가져요.

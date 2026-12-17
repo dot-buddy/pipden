@@ -47,6 +47,18 @@ pipden is signed, but not notarized by Apple. If you download the zip from [Rele
 
 On the first launch pipden asks whether it may keep itself up to date. It installs a new version only while every session is idle and you are away, or when you quit. To have it right away, click **Update available** above Pip. If the new version does not start, the previous one comes back.
 
+### Homebrew
+
+```bash
+brew install --cask doldoldol21/tap/pipden
+```
+
+Homebrew marks what it downloads as coming from the internet, so the first launch needs **Open Anyway** as above. To let Homebrew take over a pipden you installed with the first command:
+
+```bash
+brew install --cask --adopt --appdir=~/Applications doldoldol21/tap/pipden
+```
+
 ### Permissions
 
 macOS treats programs in a tab as pipden. The first time one of them wants your Documents folder, the microphone and so on, macOS asks in pipden's name. To avoid being asked folder by folder, give pipden **Full Disk Access** in System Settings > Privacy & Security. Everything you run in pipden then has it too.
