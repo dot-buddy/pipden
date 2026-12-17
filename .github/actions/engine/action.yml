@@ -1,0 +1,21 @@
+name: Terminal engine
+description: Puts the built engine into vendor/ghostty. From the cache, or built from source (about 15 minutes) when the engine, our patches or Xcode changed.
+runs:
+  using: composite
+  steps:
+    - id: xcode
+      shell: bash
+      run: echo "build=$(xcodebuild -version | awk 'END { print $NF }')" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          vendor/ghostty/macos/GhosttyKit.xcframework
+          vendor/ghostty/zig-out/share
+        key: engine-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('scripts/engine.sh', 'patches/*.patch') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        HOMEBREW_NO_AUTO_UPDATE=1 brew install zig@0.16
+        xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+        ./scripts/engine.sh

@@ -1,0 +1,16 @@
+# Changelog
+
+What a user will notice, newest first. The section of a version becomes its release notes.
+
+## 0.1.0
+
+The first public version.
+
+- Workspaces in a sidebar, each with its own tabs. Names, order and colours are yours to set
+- Every Claude Code session shows whether it is running, asking or idle, without hooks
+- A notification when a session finishes or asks; click it to go to that tab
+- After a restart, a crash or a reboot, windows, tabs, folders and Claude conversations come back
+- Reopen a closed tab, workspace or window with ⌘⇧T, the Claude conversation included
+- The `pipden` command controls all of it from a shell
+- 590 terminal themes, light and dark
+- Updates itself while you are away, if you want it to

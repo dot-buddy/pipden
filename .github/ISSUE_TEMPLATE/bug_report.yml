@@ -1,0 +1,37 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead. Please remove anything private from screenshots.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: pipden version
+      description: pipden menu > About pipden
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and chip
+      placeholder: macOS 26.2, M3
+    validations:
+      required: true
+  - type: input
+    id: shell
+    attributes:
+      label: Shell, and Claude Code version if it is about Claude
+      placeholder: zsh, Claude Code 2.1.350
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: "Output of: log show --last 10m --predicate 'process == \"pipden\"' --style compact | grep pipden: . It can contain folder names."
+      render: text

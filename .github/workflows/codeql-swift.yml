@@ -1,0 +1,35 @@
+name: CodeQL (Swift)
+
+# Builds the app under CodeQL, which takes a while on macOS. Only when the app's code changes, and once a week.
+on:
+  push:
+    branches: [main]
+    paths: ["Sources/**", "Package.swift", ".github/workflows/codeql-swift.yml"]
+  pull_request:
+    paths: ["Sources/**", "Package.swift", ".github/workflows/codeql-swift.yml"]
+  schedule:
+    - cron: "47 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (swift)
+    if: ${{ !github.event.repository.private }}   # code scanning is free for public repositories only
+    runs-on: xcode-27
+    timeout-minutes: 120
+    permissions:
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/engine     # before init: the engine is not ours to analyze
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: swift
+          build-mode: manual
+      - run: swift build
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:swift

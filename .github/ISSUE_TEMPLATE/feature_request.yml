@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an idea
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        pipden stays small on purpose. Split panes, a built-in browser, cloud sync and chat features are out of scope; see [What pipden is for](https://github.com/dot-buddy/pipden/blob/main/CONTRIBUTING.md#what-pipden-is-for).
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: The situation you are in, and what pipden should do.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What do you do today instead?

@@ -1,0 +1,100 @@
+<p align="center"><img src="docs/media/icon.png" alt="" width="112"></p>
+
+<h1 align="center">pipden</h1>
+
+<p align="center"><a href="README.md">English</a> | 한국어</p>
+
+**Claude Code 세션을 여러 개 켜 두는 사람을 위한 작은 macOS 터미널이에요.**
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/window-dark.png">
+    <img src="docs/media/window-light.png" alt="pipden 창: 왼쪽에 워크스페이스와 세션 상태, 위에 탭, 가운데에 터미널" width="860">
+  </picture>
+</p>
+
+- **누가 나를 기다리는지 보여요.** 워크스페이스와 탭마다 Claude가 일하는 중인지, 물어보는 중인지, 쉬는 중인지 나와요. 훅이나 설정이 필요 없어요. Claude Code가 스스로 남기는 상태를 읽어요.
+- **잃어버리지 않아요.** 끄거나, 갑자기 꺼지거나, 재부팅해도 창, 탭, 폴더, Claude 대화가 돌아와요. 실수로 닫았으면 ⌘⇧T로 대화까지 이어져요.
+- **알려 주고 데려다줘요.** 세션이 끝나거나 물어보면 알림이 오고, 누르면 그 탭으로 가요.
+- **빨라요.** [Ghostty](https://ghostty.org) 엔진이 GPU로 그려요. 앱은 외부 패키지 없는 Swift 네이티브예요.
+- **스크립트로 다뤄요.** 탭 안에서 `pipden new-tab`, `pipden send`, `pipden read-screen` 같은 명령을 쓸 수 있어요.
+- **조용해요.** 계정도 통계도 없어요. 네트워크는 업데이트 확인뿐이고, 먼저 물어봐요.
+
+## 설치
+
+Apple silicon 맥과 macOS 15 이상이 필요해요.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dot-buddy/pipden/main/install.sh | bash
+```
+
+서명을 확인한 뒤 `~/Applications`에 넣어요([스크립트 내용](install.sh)). 암호는 묻지 않아요.
+
+pipden은 서명은 돼 있지만 Apple 공증은 받지 않았어요. [Releases](https://github.com/dot-buddy/pipden/releases)의 zip을 브라우저로 받으면 macOS가 첫 실행을 막아요. **시스템 설정 > 개인정보 보호 및 보안**에서 **그래도 열기**를 누르면 돼요. 위 명령으로 설치하면 이 과정이 없어요.
+
+처음 켜면 자동으로 업데이트할지 물어봐요. 새 버전은 모든 세션이 쉬고 자리를 비웠을 때나 앱을 끌 때만 설치해요. 새 버전이 켜지지 않으면 이전 버전으로 돌아와요.
+
+### 권한
+
+macOS는 탭 안의 프로그램을 pipden으로 봐요. 프로그램이 문서 폴더나 마이크를 처음 쓸 때 pipden 이름으로 물어봐요. 폴더마다 묻는 게 번거로우면 시스템 설정 > 개인정보 보호 및 보안에서 pipden에 **전체 디스크 접근 권한**을 주세요. 그러면 pipden에서 실행하는 모든 프로그램도 그 권한을 가져요.
+
+## 단축키
+
+| | |
+|---|---|
+| ⌘N, ⌘T, ⌘⇧N | 새 워크스페이스, 탭, 창 |
+| ⌘1 … ⌃1 … | 워크스페이스로, 탭으로 이동. ⌘나 ⌃를 누르고 있으면 번호가 보이고, 열 번째부터는 두 자리를 이어 눌러요 |
+| ⌘⇧U | 안 읽은 탭으로 이동 |
+| ⌘W, ⌘⇧W | 탭 닫기, 워크스페이스 닫기 |
+| ⌘⇧T | 마지막에 닫은 것 되살리기 |
+| ⌘⇧R | 워크스페이스 이름 바꾸기 |
+| ⌘F, ⌘K, ⌘B | 찾기, 화면 지우기, 사이드바 |
+| ⌘-클릭 | 링크나 파일 열기 |
+
+워크스페이스는 끌어서 순서를 바꾸고, 탭은 워크스페이스에 놓아 옮겨요. 워크스페이스를 오른쪽 클릭하면 색을 고를 수 있어요.
+
+## 설정
+
+⌘,에 테마, 사이드바 캐릭터, 켜고 끄는 항목이 있어요. 글꼴과 단축키는 `~/.config/pipden/config.ghostty`에 [Ghostty 형식](https://ghostty.org/docs/config)으로 적어요. **Open Config File…**이 파일을 만들고, ⌘⇧,로 다시 읽어요.
+
+훅이나 상태줄이 파일을 써 주면 사용량, 서브에이전트 수, 계정도 보여 줘요: [docs/integrations.md](docs/integrations.md)
+
+## 명령
+
+모든 탭의 `PATH`에 `pipden`이 있어요. 전체 목록은 `pipden help`로 봐요.
+
+```bash
+pipden list                                        # 워크스페이스, 탭, 세션 상태
+pipden new-workspace --name api --cwd ~/code/api --command claude
+pipden send --surface surface:5 'npm test\n'
+pipden read-screen --surface surface:5 --lines 20
+```
+
+pipden 탭 안에서만 동작해요. 다른 터미널, tmux, 백그라운드 작업에서 쓰려면 설정에서 **Let programs outside pipden control it**을 켜세요. 이유는 [SECURITY.md](SECURITY.md)에 있어요.
+
+## 알아 두기
+
+- pipden을 끄면 Claude가 쓰던 답과 셸에서 돌던 프로그램은 끊겨요. 대화는 돌아오지만 프로그램은 돌아오지 않아요.
+- 화면 분할은 일부러 뺐어요.
+- 앱 화면은 영어예요. 터미널에서는 한글 입력이 돼요.
+
+## 제거
+
+pipden을 끄고 `~/Applications/pipden.app`을 휴지통에 넣은 다음:
+
+```bash
+rm -rf ~/Library/Application\ Support/pipden ~/.config/pipden
+rm -f ~/.local/bin/pipden                                  # 링크를 만들었다면
+defaults delete io.github.doldoldol21.pipden 2>/dev/null
+tccutil reset All io.github.doldoldol21.pipden             # 준 권한을 지워요
+```
+
+Claude 대화는 `~/.claude`에 그대로 있어요. 어느 터미널에서든 `claude --resume`으로 이어 갈 수 있어요.
+
+## 도움과 기여
+
+버그와 제안은 [Issues](https://github.com/dot-buddy/pipden/issues)에, 보안 문제는 [여기](SECURITY.md)로 알려 주세요. 직접 빌드하는 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있어요.
+
+pipden은 독립 프로젝트예요. Anthropic이나 Ghostty 프로젝트가 만들거나 보증하지 않아요.
+
+코드는 [MIT License](LICENSE)예요. 캐릭터와 아이콘은 [Dot Buddy](https://github.com/doldoldol21/dot-buddy)의 것이고 [CC BY-NC 4.0](art/LICENSE-dot-buddy.md)이라, 팔거나 파는 물건에 쓸 수 없어요. pipden에 들어간 다른 분들의 작업은 [NOTICE.md](NOTICE.md)에 있어요.

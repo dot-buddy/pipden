@@ -1,0 +1,88 @@
+name: Release
+
+# Push a tag v<VERSION> to make a release. The build runs without any secret. Signing waits for the maintainer's approval
+# (environment "release"), so a tag alone cannot produce something that installed copies would accept as an update.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version and notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: VERSION, the tag and CHANGELOG.md agree
+        run: |
+          v="$(tr -d ' \n' < VERSION)"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::VERSION says $v but the tag is $GITHUB_REF_NAME"; exit 1; }
+          ./scripts/release-notes.sh "$v"
+
+  test:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build
+    needs: version
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/engine
+      - run: PIPDEN_RELEASE=1 ./scripts/build.sh
+      - name: No test settings, no paths of the build machine
+        run: |
+          if LC_ALL=C grep -rlaF "$HOME" dist/pipden.app; then echo "::error::these files contain the home folder"; exit 1; fi
+          nm dist/pipden.app/Contents/MacOS/pipden > symbols.txt
+          if grep '6pipden5Debug' symbols.txt; then echo "::error::the debug command is in the build"; exit 1; fi
+          ditto -c -k --keepParent dist/pipden.app unsigned.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned
+          path: unsigned.zip
+          retention-days: 7
+
+  publish:
+    name: Sign and publish
+    needs: [test, build]
+    runs-on: xcode-27
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned
+      - name: Sign the app
+        env:
+          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
+        run: |
+          ditto -x -k unsigned.zip app
+          ./scripts/make-signing.sh
+          ./scripts/sign.sh app/pipden.app
+          ./install.sh --check app/pipden.app
+      - name: Sign the download for the updater
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          zip="pipden-${GITHUB_REF_NAME#v}.zip"
+          ditto -c -k --keepParent app/pipden.app "$zip"
+          grep -qF "\"$(swift scripts/sign-update.swift --public-key)\"" Sources/pipden/App/Release.swift || { echo "::error::UPDATE_SIGNING_KEY does not belong to the public key in Release.swift"; exit 1; }
+          swift scripts/sign-update.swift "$zip" > "$zip.sig"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          ./scripts/release-notes.sh "$v" > notes.md
+          gh release create "$GITHUB_REF_NAME" "pipden-$v.zip" "pipden-$v.zip.sig" --title "pipden $v" --notes-file notes.md --verify-tag
+      - name: The one-line installer gets this version
+        run: |
+          PIPDEN_DEST="$RUNNER_TEMP/installed" PIPDEN_NO_OPEN=1 ./install.sh
+          [ "$(plutil -extract CFBundleShortVersionString raw "$RUNNER_TEMP/installed/pipden.app/Contents/Info.plist")" = "${GITHUB_REF_NAME#v}" ]

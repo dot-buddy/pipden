@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:     # release.yml runs the same checks on the tag
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Scripts and text
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Shell scripts
+        run: grep -lE '^#!/bin/bash' install.sh scripts/*.sh | xargs shellcheck
+      - name: Code is in English
+        # TerminalView.swift names the Korean word endings it cuts off links.
+        run: if grep -rnP '\p{Hangul}' Sources scripts tests install.sh .github --exclude=TerminalView.swift; then exit 1; fi
+      - name: Pre-check rules
+        run: python3 -I tests/test_precheck.py
+
+  build:
+    name: Build and test
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/engine
+      - name: Build
+        run: ./scripts/build.sh
+      - name: Launch the app and use it
+        run: python3 -I tests/smoke.py dist/pipden.app "$RUNNER_TEMP/window.png"
+      - name: Update, refuse a bad signature, go back from a broken version
+        run: python3 -I tests/update.py dist/pipden.app
+      - name: Keep the screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: window
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 14

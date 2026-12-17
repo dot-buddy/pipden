@@ -1,0 +1,35 @@
+name: Pre-check
+
+# Reads a pull request against CONTRIBUTING.md and leaves one comment with what to look at (scripts/precheck.py).
+# pull_request_target so it can comment on pull requests from forks. It runs the script of the base branch and reads the pull request
+# only through the API; the pull request's code is never checked out or run. Findings are hints: the job does not fail because of them.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: precheck-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  precheck:
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          gh api "repos/$REPO/pulls/$PR" -H "Accept: application/vnd.github.diff" > "$RUNNER_TEMP/pr.diff"
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          python3 -I scripts/precheck.py "$RUNNER_TEMP/pr.diff" "$RUNNER_TEMP/body.md" --post
