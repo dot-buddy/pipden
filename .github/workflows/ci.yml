@@ -42,6 +42,8 @@ jobs:
         run: ./scripts/build.sh
       - name: Launch the app and use it
         run: python3 -I tests/smoke.py dist/pipden.app "$RUNNER_TEMP/window.png"
+      - name: Two tabs side by side
+        run: python3 -I tests/split.py dist/pipden.app
       - name: Update, refuse a bad signature, go back from a broken version
         run: python3 -I tests/update.py dist/pipden.app
       - name: Keep the screenshot

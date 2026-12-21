@@ -1,0 +1,76 @@
+name: Engine update
+
+# Every Monday: put our patches on the newest Ghostty, build, run the app tests.
+# Passing opens a pull request that moves ENGINE; failing opens an issue. Merging and releasing stay with a person.
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: engine-update
+
+jobs:
+  update:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Newest Ghostty
+        id: up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          new=$(gh api repos/ghostty-org/ghostty/commits/main --jq .sha)
+          old=$(sed -nE 's/^ENGINE=([0-9a-f]+).*/\1/p' scripts/engine.sh)
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+          [ "$new" != "$old" ] || echo "same=1" >> "$GITHUB_OUTPUT"
+      - name: Move ENGINE
+        if: steps.up.outputs.same != '1'
+        run: sed -i '' -E "s/^ENGINE=[0-9a-f]+/ENGINE=${{ steps.up.outputs.new }}/" scripts/engine.sh
+      - name: Build the engine with our patches
+        if: steps.up.outputs.same != '1'
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install zig
+          xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+          ./scripts/engine.sh 2>&1 | tee "$RUNNER_TEMP/engine.log"
+      - name: Engine tests for what we patched
+        if: steps.up.outputs.same != '1'
+        working-directory: vendor/ghostty
+        run: |
+          for t in "url regex" "prompt"; do zig build test -Dtest-filter="$t"; done
+      - name: Build and test the app
+        if: steps.up.outputs.same != '1'
+        run: |
+          ./scripts/build.sh
+          python3 -I tests/smoke.py dist/pipden.app
+          python3 -I tests/split.py dist/pipden.app
+      - name: Pull request
+        if: steps.up.outputs.same != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          short=${{ steps.up.outputs.new }}; short=${short:0:9}
+          branch="engine/$short"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "Engine: Ghostty $short"
+          git push -f origin "$branch"
+          gh pr view "$branch" >/dev/null 2>&1 || gh pr create --head "$branch" --title "Engine: Ghostty $short" \
+            --body "Ghostty main moved from ${{ steps.up.outputs.old }} to ${{ steps.up.outputs.new }}. Our patches applied, the engine tests and the app tests passed. https://github.com/ghostty-org/ghostty/compare/${{ steps.up.outputs.old }}...${{ steps.up.outputs.new }}"
+      - name: Issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Engine update failed on Ghostty ${{ steps.up.outputs.new }}"
+          open=$(gh issue list --state open --search "in:title Engine update failed" --json number --jq '.[0].number // empty')
+          [ -z "$open" ] || exit 0
+          gh issue create --title "$title" --body "A patch no longer applies or a test failed. Log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

@@ -1,9 +1,9 @@
 diff --git a/include/ghostty.h b/include/ghostty.h
-index 71a3a81..1f35765 100644
+index 439195c..f7a5fdc 100644
 --- a/include/ghostty.h
 +++ b/include/ghostty.h
-@@ -1645,6 +1645,18 @@ GHOSTTY_API bool ghostty_surface_read_screen_tail_vt_with_output_sequence(
-     uint64_t* next_sequence);
+@@ -1267,8 +1269,22 @@ GHOSTTY_API bool ghostty_surface_read_text(ghostty_surface_t,
+                                               ghostty_text_s*);
  GHOSTTY_API void ghostty_surface_free_text(ghostty_surface_t, ghostty_text_s*);
  
 +// pipden: the kitty graphics image under the mouse, copied. channels: bytes
@@ -12,7 +12,7 @@ index 71a3a81..1f35765 100644
 +  uint32_t width;
 +  uint32_t height;
 +  uint32_t channels;
-+  uint8_t* data;
++  uint8_t* GHOSTTY_NULLABLE data;
 +  uintptr_t len;
 +} ghostty_image_s;
 +GHOSTTY_API bool ghostty_surface_image_at_mouse(ghostty_surface_t, ghostty_image_s*);
@@ -20,12 +20,16 @@ index 71a3a81..1f35765 100644
 +
  #ifdef __APPLE__
  GHOSTTY_API void ghostty_surface_set_display_id(ghostty_surface_t, uint32_t);
- GHOSTTY_API bool ghostty_surface_set_renderer_realized(ghostty_surface_t, bool);
++// pipden: false gives back a hidden surface's graphics memory, true takes it again.
++GHOSTTY_API bool ghostty_surface_set_renderer_realized(ghostty_surface_t, bool);
+ GHOSTTY_API void* GHOSTTY_NULLABLE ghostty_surface_quicklook_font(ghostty_surface_t);
+ GHOSTTY_API bool ghostty_surface_quicklook_word(ghostty_surface_t, ghostty_text_s*);
+ #endif
 diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
-index ee7305e..f0dec2b 100644
+index 75fb7c8..a8a24be 100644
 --- a/src/apprt/embedded.zig
 +++ b/src/apprt/embedded.zig
-@@ -3097,6 +3097,66 @@ pub const CAPI = struct {
+@@ -2117,6 +2124,66 @@ pub const CAPI = struct {
          ptr.deinit();
      }
  
@@ -58,19 +62,19 @@ index ee7305e..f0dec2b 100644
 +            while (it.next()) |entry| {
 +                const img = storage.imageById(entry.key_ptr.image_id) orelse continue;
 +                const rect = entry.value_ptr.rect(img, t) orelse continue;
-+                if (at.x < rect.top_left.x or at.x > rect.bottom_right.x) continue;
-+                if (at.isBetween(rect.top_left, rect.bottom_right)) break :id img.id;
++                if (rect.contains(at)) break :id img.id;
 +            }
-+            var row = at;
-+            row.x = 0;
-+            var v = terminal.kitty.graphics.unicode.placementIterator(row, row);
-+            while (v.next()) |p| {
-+                if (at.x >= p.pin.x and at.x < p.pin.x + p.width) break :id p.image_id;
-+            }
-+            return false;
++            // A Unicode placeholder cell carries its image id in its colors.
++            const unicode = terminal.kitty.graphics.unicode;
++            const cell = at.rowAndCell().cell;
++            if (cell.codepoint() != unicode.placeholder) return false;
++            const style = at.style(cell);
++            const cps: []const u21 = if (cell.hasGrapheme()) at.grapheme(cell) orelse &.{} else &.{};
++            break :id unicode.IncompletePlacement.init(&style, cps).imageId();
 +        };
 +        const img = storage.imageById(id) orelse return false;
-+        if (img.compression != .none or img.data.len == 0) return false;
++        const bytes = img.data.bytes() orelse return false;
++        if (img.compression != .none or bytes.len == 0) return false;
 +        const channels: u32 = switch (img.format) {
 +            .gray => 1,
 +            .gray_alpha => 2,
@@ -78,8 +82,8 @@ index ee7305e..f0dec2b 100644
 +            .rgba => 4,
 +            else => return false,
 +        };
-+        if (img.data.len != @as(usize, img.width) * img.height * channels) return false;
-+        const copy = global.alloc().dupe(u8, img.data) catch return false;
++        if (bytes.len != @as(usize, img.width) * img.height * channels) return false;
++        const copy = global.alloc().dupe(u8, bytes) catch return false;
 +        result.* = .{ .width = img.width, .height = img.height, .channels = channels, .data = copy.ptr, .len = copy.len };
 +        return true;
 +    }

@@ -1,9 +1,9 @@
 diff --git a/src/config/url.zig b/src/config/url.zig
-index d2b1dd2..e377f9b 100644
+index c680ef8..5b27055 100644
 --- a/src/config/url.zig
 +++ b/src/config/url.zig
-@@ -32,24 +32,45 @@ const ipv6_url_pattern =
-     \\(?:\[[:0-9a-fA-F]+(?:[:0-9a-fA-F]*)+\](?::[0-9]+)?)
+@@ -32,12 +32,30 @@ const ipv6_url_pattern =
+     \\(?:\[[:0-9a-fA-F]+\](?::[0-9]+)?)
  ;
  
 +// pipden: Korean puts particles right after a name ("a.png이고"), and \w takes
@@ -34,82 +34,26 @@ index d2b1dd2..e377f9b 100644
 +    \\[\w\-.~:\/?#@!$&*+;=%])
  ;
  
- const path_chars_no_dot =
--    \\[\w\-~:\/?#@!$&*+;=%]
-+    "(?:" ++ not_particle ++ not_folder_particle ++
-+    \\[\w\-~:\/?#@!$&*+;=%])
- ;
- 
- const path_segment_chars =
--    \\[\w\-.~:?#@!$&*+;=%]
-+    "(?:" ++ not_particle ++ not_folder_particle ++
-+    \\[\w\-.~:?#@!$&*+;=%])
- ;
- 
- const path_segment_chars_no_dot =
--    \\[\w\-~:?#@!$&*+;=%]
-+    "(?:" ++ not_particle ++ not_folder_particle ++
-+    \\[\w\-~:?#@!$&*+;=%])
- ;
- 
  const optional_bracketed_word_suffix =
-@@ -89,7 +110,7 @@ const non_dotted_path_lookahead =
+@@ -68,11 +86,15 @@ const non_dotted_path_lookahead =
+ ;
  
- const single_spaced_path_no_dot_segment =
-     \\ (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
--++ path_chars_no_dot ++
-+++ not_prose ++ path_chars_no_dot ++
-     "+";
- 
- const single_spaced_path_no_dot_segments =
-@@ -106,7 +127,7 @@ const malformed_spaced_path_lookahead =
- 
- const dotted_path_space_dir_segment_no_dot_tail =
-     \\(?:(?<!:) (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
--++ path_chars_no_dot ++
-+++ not_prose ++ path_chars_no_dot ++
-     "+" ++
-     single_spaced_path_no_dot_segments ++
-     "/" ++
-@@ -115,7 +136,7 @@ const dotted_path_space_dir_segment_no_dot_tail =
- 
- const dotted_path_space_dir_segment_dotted_tail =
-     \\(?:(?<!:) (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
--++ path_chars_no_dot ++
-+++ not_prose ++ path_chars_no_dot ++
-     "+" ++
-     single_spaced_path_no_dot_segments ++
-     "/" ++
-@@ -129,7 +150,7 @@ const dotted_path_space_dir_prefix_segments =
- 
- const dotted_path_space_file_segment =
-     \\(?:(?<!:) (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
--++ path_chars_no_dot ++
-+++ not_prose ++ path_chars_no_dot ++
-     "+" ++
-     single_spaced_path_no_dot_segments ++
-     "\\." ++
-@@ -138,7 +159,7 @@ const dotted_path_space_file_segment =
- 
- const dotted_path_space_single_file_segment =
-     \\(?:(?<!:) (?! )(?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
--++ path_chars_no_dot ++
-+++ not_prose ++ path_chars_no_dot ++
-     "+\\." ++
-     path_chars ++
-     "*)";
-@@ -152,7 +173,9 @@ const dotted_path_space_suffix =
-     "(?:" ++ dotted_path_space_dir_segment_dotted_tail ++ "|" ++ dotted_path_space_file_segment ++ ")";
+ const dotted_path_space_segments =
+-    \\(?:(?<![:;!?]) (?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)[\w\-.~:\/?#@!$&*+;=%]*[\/.])*
++    \\(?:(?<![:;!?]) (?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
++++ not_prose ++
++    \\[\w\-.~:\/?#@!$&*+;=%]*[\/.])*
+ ;
  
  const any_path_space_segments =
--    \\(?:(?<!:) (?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)[\w\-.~:\/?#@!$&*+;=%]+)*
-+    \\(?:(?<!:) (?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
+-    \\(?:(?<![:;!?]) (?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)[\w\-.~:\/?#@!$&*+;=%]+)*
++    \\(?:(?<![:;!?]) (?!\w+:\/\/)(?!\.{0,2}\/)(?!~\/)
 +++ not_prose ++
 +    \\[\w\-.~:\/?#@!$&*+;=%]+)*
  ;
  
  // Branch 1: URLs with explicit schemes (http, mailto, ftp, etc.).
-@@ -251,6 +274,55 @@ test "url regex" {
+@@ -144,6 +166,55 @@ test "url regex" {
              .input = "hello https://example.com world",
              .expect = "https://example.com",
          },

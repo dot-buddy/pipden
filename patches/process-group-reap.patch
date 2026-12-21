@@ -1,0 +1,103 @@
+diff --git a/src/termio/Exec.zig b/src/termio/Exec.zig
+index c1950b0..0686884 100644
+--- a/src/termio/Exec.zig
++++ b/src/termio/Exec.zig
+@@ -1182,19 +1182,35 @@ const Subprocess = struct {
+         }
+     }
+ 
++    // pipden: a child that ignores SIGHUP is escalated to SIGKILL, and the
++    // loop keeps going until the whole process group is gone, not just the
++    // direct child. Claude Code's SessionEnd hook may take up to 10 seconds,
++    // so SIGHUP gets 12.
++    const sighup_grace_ms = 12_000;
++    const sigkill_grace_ms = 3_000;
++
+     fn killPid(pid: c.pid_t) !void {
+-        const pgid = getpgid(pid) orelse return;
++        const pgid = getpgid(pid) orelse {
++            // Darwin no longer gives a process group for an exited child,
++            // even while its wait status is pending.
++            _ = try reapExitedChild(pid);
++            return;
++        };
+ 
+         // It is possible to send a killpg between the time that
+         // our child process calls setsid but before or simultaneous
+         // to calling execve. In this case, the direct child dies
+         // but grandchildren survive. To work around this, we loop
+-        // and repeatedly kill the process group until all
+-        // descendents are well and truly dead. We will not rest
+-        // until the entire family tree is obliterated.
++        // and repeatedly signal the process group until it is gone.
++        var signal: c_int = c.SIGHUP;
++        var since = std.Io.Timestamp.now(global.io(), .awake);
++        var grace_ms: i64 = sighup_grace_ms;
++        var child_reaped = false;
+         while (true) {
+-            switch (posix.errno(c.killpg(pgid, c.SIGHUP))) {
+-                .SUCCESS => log.debug("process group killed pgid={}", .{pgid}),
++            var group_exists = true;
++            switch (posix.errno(c.killpg(pgid, signal))) {
++                .SUCCESS => log.debug("process group signalled pgid={} signal={}", .{ pgid, signal }),
++                .SRCH => group_exists = false,
+                 else => |err| killpg: {
+                     if ((comptime builtin.target.os.tag.isDarwin()) and
+                         err == .PERM)
+@@ -1208,21 +1224,45 @@ const Subprocess = struct {
+                 },
+             }
+ 
+-            // See Command.zig wait for why we specify WNOHANG.
+-            // The gist is that it lets us detect when children
+-            // are still alive without blocking so that we can
+-            // kill them again.
+-            const res_pid = while (true) {
+-                const rc = posix.system.waitpid(pid, null, std.c.W.NOHANG);
+-                if (posix.errno(rc) == .INTR) continue;
+-                break rc;
+-            };
+-            log.debug("waitpid result={}", .{res_pid});
+-            if (res_pid != 0) break;
++            // See Command.zig wait for why we use WNOHANG.
++            if (!child_reaped) child_reaped = try reapExitedChild(pid);
++            if (child_reaped and !group_exists) return;
++
++            const now = std.Io.Timestamp.now(global.io(), .awake);
++            if (since.durationTo(now).toMilliseconds() >= grace_ms) {
++                if (signal != c.SIGHUP) {
++                    log.err("process group did not exit after SIGKILL pgid={} pid={}", .{ pgid, pid });
++                    return error.ProcessTerminationTimedOut;
++                }
++                log.warn("process group outlived SIGHUP, sending SIGKILL pgid={}", .{pgid});
++                signal = c.SIGKILL;
++                since = now;
++                grace_ms = sigkill_grace_ms;
++                continue;
++            }
+             try std.Io.sleep(global.io(), .fromMilliseconds(10), .awake);
+         }
+     }
+ 
++    /// Reaps the direct child if it exited, without racing the process
++    /// watcher. True when it needs no further wait.
++    fn reapExitedChild(pid: c.pid_t) !bool {
++        while (true) {
++            var status: c_int = 0;
++            const result = posix.system.waitpid(pid, &status, std.c.W.NOHANG);
++            switch (posix.errno(result)) {
++                .SUCCESS => return result != 0,
++                .INTR => continue,
++                // The process watcher already reaped it.
++                .CHILD => return true,
++                else => |err| {
++                    log.warn("error waiting for child pid={} err={}", .{ pid, err });
++                    return error.WaitFailed;
++                },
++            }
++        }
++    }
++
+     fn getpgid(pid: c.pid_t) ?c.pid_t {
+         // Get our process group ID. Before the child pid calls setsid
+         // the pgid will be ours because we forked it. Its possible that

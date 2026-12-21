@@ -1,5 +1,6 @@
 #if TESTING
 import AppKit
+import GhosttyKit
 
 /// Commands for checking things without taking the focus (`pipden debug <json>`). Accepted only in a test run (PIPDEN_BACKGROUND).
 enum Debug {
@@ -251,6 +252,35 @@ enum Debug {
             if r["fire"] as? Bool == true { item?.trigger() }
             _ = item.map { $0.validateMenuItem($0) }
             return ["found": item != nil, "on": item?.state == .on]
+        case "panes":   // the terminals on screen, from the top left of the window
+            let h = window.contentView!.bounds.height, store = app.main.store
+            return ["list": store.allTabs.compactMap { tab -> [String: Any]? in
+                guard let p = tab.pane, !p.isHidden else { return nil }
+                let f = p.convert(p.bounds, to: nil), size = p.terminal.surface.map(ghostty_surface_size)
+                return ["ref": tab.ref, "x": f.minX, "y": h - f.maxY, "w": f.width, "h": f.height, "cols": Int(size?.columns ?? 0),
+                        "focus": window.firstResponder === p.terminal, "selected": tab === store.selected?.selectedTab]
+            }]
+        case "press":   // a click handed straight to the view under the point, as macOS does in the key window
+            let p = (r["at"] as? [Double]) ?? [0, 0], at = NSPoint(x: p[0], y: window.contentView!.bounds.height - p[1])
+            guard let v = window.contentView?.superview?.hitTest(NSPoint(x: p[0], y: window.frame.height - p[1])) else { return ["view": ""] }
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+                type == .leftMouseDown ? v.mouseDown(with: e) : v.mouseUp(with: e)
+            }
+            return ["view": "\(type(of: v))"]
+        case "moveTab":
+            let store = app.main.store
+            guard let tab = store.allTabs.first(where: { $0.ref == r["surface"] as? Int }), let ws = store.workspaces.first(where: { $0.ref == r["workspace"] as? Int }) else { return ["error": "not found"] }
+            store.move(tab, to: ws)
+        case "tabFrames":
+            let h = window.contentView!.bounds.height
+            return ["list": app.main.tabs.itemFrames.map { [$0.minX, h - $0.maxY, $0.width, $0.height] }]
+        case "geometry":   // where the terminal is in the window (from the top left) and the size of a cell, in points
+            guard let s = t.surface else { return ["error": "no surface"] }
+            let f = t.convert(t.bounds, to: nil), size = ghostty_surface_size(s), scale = window.backingScaleFactor
+            return ["x": f.minX, "y": window.contentView!.bounds.height - f.maxY, "w": f.width, "h": f.height,
+                    "cw": Double(size.cell_width_px) / scale, "ch": Double(size.cell_height_px) / scale, "cols": Int(size.columns), "rows": Int(size.rows)]
         case "hit":
             let p = (r["at"] as? [Double]) ?? [0, 0]
             let v = window.contentView?.superview?.hitTest(NSPoint(x: p[0], y: window.frame.height - p[1]))

@@ -7,6 +7,12 @@ final class TabBar: NSView {
     private var items: [TabItem] = []
     var onClose: ((Tab) -> Void)?
     var onRename: ((Tab) -> Void)?
+    /// A tab dragged over the terminal: true while it would be dropped there.
+    var onStage: ((Tab, NSEvent) -> Bool)?
+    /// Dropped (nil: the drag stopped): true if it went beside the other tab.
+    var onStageDrop: ((Tab?) -> Bool)?
+    /// The tab on screen before a tab was pressed. A tab dropped on the terminal goes beside it.
+    fileprivate(set) weak var pressedFrom: Tab?
     weak var sidebar: Sidebar?
     /// The tab that follows the hand over the sidebar.
     private var ghost: TabItem?
@@ -46,6 +52,9 @@ final class TabBar: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with e: NSEvent) { window?.titlebarPress(e) }
 
+    /// For testing: where the tabs are, in window coordinates.
+    var itemFrames: [NSRect] { items.map { $0.convert($0.bounds, to: nil) } }
+
     private var tabWidth: CGFloat { min(220, max(36, (bounds.width - lead - 24 - Self.handle) / CGFloat(max(1, items.count)))) }
 
     @objc private func add() { if let ws = store.selected { store.newTab(in: ws) } }
@@ -59,6 +68,7 @@ final class TabBar: NSView {
         if let i = items.firstIndex(where: \.dragging), tabs[safe: i] !== items[i].held {
             items[i].letGo()
             _ = sidebar?.endCarry()
+            _ = onStageDrop?(nil)
             dropGhost()
         }
         while items.count > tabs.count { items.removeLast().removeFromSuperview() }
@@ -67,9 +77,10 @@ final class TabBar: NSView {
             items.append(v)
             addSubview(v)
         }
+        let shown = store.selected?.selectedTab, beside = shown.flatMap { store.selected?.partner(of: $0) }
         for (i, (v, t)) in zip(items, tabs).enumerated() {
             v.hint = hinting ? Hints.text(.tabs, i) : nil
-            v.show(t, selected: t === store.selected?.selectedTab)
+            v.show(t, selected: t === shown, beside: t === beside)
         }
         needsLayout = true
     }
@@ -107,15 +118,18 @@ final class TabBar: NSView {
         let w = tabWidth
         let to = min(max(0, Int((v.frame.midX - lead) / w)), items.count - 1)
         guard to != i else { return }
-        items.insert(items.remove(at: i), at: to)
-        store.move(t, in: ws, to: to)
+        let went = store.move(t, in: ws, to: to)
+        guard went >= 0, went != i else { return }
+        items.insert(items.remove(at: i), at: went)
         slide()
     }
 
     /// Over the sidebar: pick the receiving workspace there and return true. Only a faint gap stays in the tab bar.
     fileprivate func carry(_ v: TabItem, _ e: NSEvent) -> Bool {
         guard let t = v.tab, let sidebar, let root = window?.contentView, let i = items.firstIndex(where: { $0 === v }) else { return false }
-        guard sidebar.carry(t, e) else {
+        // Over the sidebar, the point is outside the terminal, which then lets go.
+        let overSidebar = sidebar.carry(t, e), overStage = onStage?(t, e) ?? false
+        guard overSidebar || overStage else {
             dropGhost()
             v.alphaValue = 1
             return false
@@ -137,8 +151,9 @@ final class TabBar: NSView {
     fileprivate func dropped(_ v: TabItem, _ held: Tab?) {
         v.alphaValue = 1
         let target = sidebar?.endCarry()
+        let beside = onStageDrop?(held === v.tab ? held : nil) ?? false
         dropGhost()
-        if let held, held === v.tab, let target { store.move(held, to: target) }
+        if !beside, let held, held === v.tab, let target { store.move(held, to: target) }
         slide()
     }
 
@@ -153,6 +168,13 @@ final class TabBar: NSView {
         m.addItem(ActionItem(L("Rename")) { [weak self] in self?.onRename?(t) })
         if t.customName != nil { m.addItem(ActionItem(L("Use Automatic Name")) { [weak self] in self?.store.rename(t, nil) }) }
         m.addItem(ActionItem(t.unread ? L("Mark as Read") : L("Mark as Unread")) { [weak self] in self?.store.setUnread(t, !t.unread) })
+        if let ws = store.workspace(of: t) {
+            if ws.partner(of: t) != nil {
+                m.addItem(ActionItem(L("Unsplit")) { [weak self] in self?.store.separate(t) })
+            } else if let shown = store.selected?.selectedTab, shown !== t, ws === store.selected, ws.partner(of: shown) == nil {
+                m.addItem(ActionItem(L("Show Beside \(shown.name)")) { [weak self] in self?.store.pair(t, beside: shown, on: .right) })
+            }
+        }
         let others = store.workspaces.filter { $0 !== store.workspace(of: t) }
         if !others.isEmpty {
             let to = NSMenu(), item = NSMenuItem(title: L("Move to Workspace"), action: nil, keyEquivalent: "")
@@ -173,6 +195,8 @@ final class TabItem: NSView {
     private let label = NSTextField(labelWithString: "")
     private let close = NSButton()
     private var selected = false
+    /// Shown beside the selected tab.
+    private var beside = false
     private var hover = false { didSet { refresh() } }
     private(set) var dragging = false
     /// Takes the place of the state square and the close button.
@@ -217,9 +241,10 @@ final class TabItem: NSView {
         return v === close ? close : self
     }
 
-    func show(_ t: Tab, selected: Bool) {
+    func show(_ t: Tab, selected: Bool, beside: Bool = false) {
         tab = t
         self.selected = selected
+        self.beside = beside
         label.stringValue = t.name
         // For a path, the last folder has to stay visible.
         label.lineBreakMode = t.name.contains("/") && ["/", "~", "…", "."].contains(t.name.prefix(1)) ? .byTruncatingHead : .byTruncatingTail
@@ -234,11 +259,11 @@ final class TabItem: NSView {
 
     private func refresh() {
         // A tab that is asking gets a yellow name too. The small square alone is easy to miss.
-        label.textColor = tab?.claude?.phase == .ask ? .ask : selected ? .ink : .inkMuted
+        label.textColor = tab?.claude?.phase == .ask ? .ask : selected || beside ? .ink : .inkMuted
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = floating ? NSColor.chromeRaised.cgColor : selected ? bar?.paper.cgColor : hover ? NSColor.chromeRaised.cgColor : nil
+            layer?.backgroundColor = floating ? NSColor.chromeRaised.cgColor : selected || beside ? bar?.paper.cgColor : hover ? NSColor.chromeRaised.cgColor : nil
             layer?.borderColor = NSColor.chromeLine.cgColor
-            layer?.borderWidth = selected || floating ? 1 : 0
+            layer?.borderWidth = selected || beside || floating ? 1 : 0
         }
         close.isHidden = !hover || hint != nil
         needsLayout = true
@@ -297,6 +322,7 @@ final class TabItem: NSView {
     override func mouseDown(with e: NSEvent) {
         guard let tab else { return }
         if e.clickCount == 2 { bar?.onRename?(tab); return }
+        bar?.pressedFrom = bar?.store.selected?.selectedTab
         bar?.pick(tab)
         held = tab
         grab = convert(e.locationInWindow, from: nil).x

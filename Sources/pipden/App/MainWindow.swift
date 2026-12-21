@@ -3,11 +3,19 @@ import AppKit
 /// One window: sidebar on the left, tab bar on top, terminal in the rest.
 @MainActor
 final class MainWindow: NSObject, NSWindowDelegate {
+    private static let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers").path
     let window: NSWindow
     let store: Store
     let sidebar: Sidebar
     let tabs: TabBar
     private let root = RootView()
+    /// Between two tabs side by side. Drag it to share the width differently.
+    private let splitLine = SplitLine()
+    /// Where a tab dragged over the terminal would go.
+    private let dropZone = NSView()
+    private var dropSide: Store.Side?
+    /// The tab in the hand while it is over the terminal.
+    private weak var carried: Tab?
     private unowned let app: Windows
     private var state: AppState { app.state }
     private(set) var background: NSColor?
@@ -33,6 +41,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
         root.sidebar = sidebar
         root.tabs = tabs
         [root.stage, tabs, sidebar, root.divider].forEach(root.addSubview)
+        [splitLine, dropZone].forEach(root.stage.addSubview)
+        dropZone.wantsLayer = true
+        dropZone.layer?.cornerRadius = 8
+        dropZone.isHidden = true
+        splitLine.isHidden = true
+        root.stage.onLayout = { [weak self] in self?.arrange() }
+        splitLine.onDrag = { [weak self] x in self?.dragSplit(x) }
         window.contentView = root
         Self.alive += 1
         place()
@@ -45,6 +60,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
         store.onTabMoved = { [weak self] in self?.app.applyUsage() }
         tabs.onClose = { [weak self] in self?.askClose($0) }
         tabs.onRename = { [weak self] in self?.rename($0) }
+        tabs.onStage = { [weak self] t, e in self?.hover(t, e) ?? false }
+        tabs.onStageDrop = { [weak self] t in self?.dropOnStage(t) ?? false }
         store.onChange = { [weak self] in self?.render() }
         store.onSelect = { [weak self] in self?.showSelected() }
         store.onTabRemoved = { [weak self] tab in self?.remove(tab) }
@@ -116,8 +133,10 @@ final class MainWindow: NSObject, NSWindowDelegate {
             "PIPDEN_WORKSPACE_ID": ws.id.uuidString, "PIPDEN_TAB_ID": tab.id.uuidString, "PIPDEN_SOCKET": Files.socket.path,
             // Tells our status line script to print its one line for this app and where to write `StatusLine`.
             "PIPDEN_STATUS_V1": Files.status.path,
-            // Shell integration appends this folder to PATH, so `pipden` works inside tabs (the same name in MacOS/ is the app itself, hence the separate folder).
-            "GHOSTTY_BIN_DIR": Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers").path,
+            // `pipden` inside tabs is the command in Helpers/. The same name in MacOS/ is the app itself, which the engine
+            // would add to PATH; a PATH given here replaces the engine's, so MacOS/ stays out.
+            "GHOSTTY_BIN_DIR": Self.helpers,
+            "PATH": (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin") + ":" + Self.helpers,
         ], startInput: tab.startInput)
         tab.startInput = nil
         let pane = TerminalPane(terminal: view)
@@ -136,6 +155,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
         }
         view.onBackground = { [weak self] c in self?.paint(c) }
         view.onTTY = { [weak self] in self?.app.syncStatus() }
+        view.onFocus = { [weak self, weak tab] in if let tab { self?.store.focus(tab) } }
         view.onClose = { [weak self, weak tab] in if let tab { self?.store.close(tab) } }
         view.onAskClose = { [weak self, weak tab] in if let tab { self?.askClose(tab) } }
         view.onNotify = { [weak self, weak tab] title, body in
@@ -145,8 +165,8 @@ final class MainWindow: NSObject, NSWindowDelegate {
         }
         pane.isHidden = tab !== store.selected?.selectedTab
         pane.frame = root.stage.bounds
-        pane.autoresizingMask = [.width, .height]
-        root.stage.addSubview(pane)
+        root.stage.addSubview(pane, positioned: .below, relativeTo: splitLine)
+        arrange()
         // The engine layer is white until the first frame. Put the background colour under it so new tabs do not flash.
         view.layer?.backgroundColor = (background ?? window.backgroundColor).cgColor
     }
@@ -161,12 +181,96 @@ final class MainWindow: NSObject, NSWindowDelegate {
     }
 
     private func showSelected() {
-        guard let tab = store.selected?.selectedTab else { return }
-        makePane(tab)
-        for t in store.allTabs where t !== tab { t.pane?.isHidden = true }
-        tab.pane?.isHidden = false
+        guard store.selected?.selectedTab != nil else { return }
+        showPanes()
         focusTerminal()
         markSeen()
+    }
+
+    /// The selected tab, and the one beside it if it has one.
+    private func showPanes() {
+        guard let ws = store.selected, let tab = ws.selectedTab else { return }
+        makePane(tab)
+        let other = ws.partner(of: tab)
+        if let other { makePane(other) }
+        for t in store.allTabs { t.pane?.isHidden = t !== tab && t !== other }
+        arrange()
+    }
+
+    /// Sizes every terminal, hidden ones too: a program in the background already has the size it will be shown at.
+    private func arrange() {
+        let b = root.stage.bounds
+        // Not laid out yet.
+        guard b.width > 2 else { return }
+        var line: CGFloat?
+        for ws in store.workspaces {
+            for t in ws.tabs {
+                guard let pane = t.pane else { continue }
+                guard let p = ws.pair(of: t) else {
+                    if pane.frame != b { pane.frame = b }
+                    continue
+                }
+                let x = (b.width * p.ratio).rounded()
+                let f = p.left == t.id ? NSRect(x: 0, y: 0, width: x - 1, height: b.height) : NSRect(x: x + 1, y: 0, width: b.width - x - 1, height: b.height)
+                if pane.frame != f { pane.frame = f }
+                if ws === store.selected, let s = ws.selectedTab, ws.pair(of: s) == p { line = x }
+            }
+        }
+        splitLine.isHidden = line == nil
+        if let line { splitLine.frame = NSRect(x: line - 3, y: 0, width: 6, height: b.height) }
+    }
+
+    private func dragSplit(_ x: CGFloat) {
+        guard let ws = store.selected, let t = ws.selectedTab, let r = splitRatio(x) else { return }
+        store.setRatio(ws, of: t, Double(r))
+        arrange()
+    }
+
+    private func splitRatio(_ x: CGFloat) -> CGFloat? {
+        let w = root.stage.bounds.width
+        guard w > 0 else { return nil }
+        return min(max(root.stage.convert(NSPoint(x: x, y: 0), from: nil).x / w, 0.15), 0.85)
+    }
+
+    // MARK: Dragging a tab over the terminal
+
+    /// Over the terminal: shows the half where the tab would go, beside the tab that was on screen before it was picked up.
+    private func hover(_ t: Tab, _ e: NSEvent) -> Bool {
+        let b = root.stage.bounds, p = root.stage.convert(e.locationInWindow, from: nil)
+        guard b.contains(p), let shown = tabs.pressedFrom, shown !== t, let ws = store.workspace(of: shown), ws === store.workspace(of: t) else {
+            leaveStage(t)
+            return false
+        }
+        // Show the tab it goes beside, not the one in the hand.
+        if store.selected !== ws || ws.selectedTab !== shown { store.select(shown) }
+        let side: Store.Side = p.x < b.midX ? .left : .right
+        dropSide = side
+        carried = t
+        dropZone.layer?.backgroundColor = NSColor.accent.withAlphaComponent(0.16).cgColor
+        dropZone.frame = NSRect(x: side == .left ? 6 : b.width / 2 + 2, y: 6, width: b.width / 2 - 8, height: b.height - 12)
+        dropZone.isHidden = false
+        return true
+    }
+
+    private func leaveStage(_ t: Tab) {
+        guard dropSide != nil else { return }
+        (dropSide, carried) = (nil, nil)
+        dropZone.isHidden = true
+        store.select(t)
+    }
+
+    /// nil: the drag stopped without a drop.
+    private func dropOnStage(_ t: Tab?) -> Bool {
+        let side = dropSide, hand = carried
+        (dropSide, carried) = (nil, nil)
+        dropZone.isHidden = true
+        guard let t, let side, let shown = tabs.pressedFrom else {
+            // The drag stopped over the terminal: show the tab that was in the hand again, as a plain press would.
+            if side != nil, let hand, store.workspace(of: hand) != nil { store.select(hand) }
+            return false
+        }
+        store.pair(t, beside: shown, on: side)
+        return true
     }
 
     func focusTerminal() {
@@ -177,6 +281,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     private func render() {
         sidebar.reload()
         tabs.reload()
+        showPanes()
         root.needsLayout = true
         window.title = store.selected.map { $0.name } ?? "pipden"
         showStatus()
@@ -269,9 +374,12 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
     /// The tab you are looking at counts as read.
     func markSeen() {
-        guard NSApp.isActive, app.current === self, let tab = store.selected?.selectedTab, tab.unread else { return }
-        store.setUnread(tab, false)
-        app.notifier.clear(tab.id)
+        guard NSApp.isActive, app.current === self, let ws = store.selected, let tab = ws.selectedTab else { return }
+        // The tab beside it is on screen too.
+        for t in [tab, ws.partner(of: tab)].compactMap({ $0 }) where t.unread {
+            store.setUnread(t, false)
+            app.notifier.clear(t.id)
+        }
     }
 
     func windowDidBecomeKey(_ n: Notification) {
@@ -309,7 +417,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
 final class RootView: NSView {
     weak var store: Store?
     var sidebar: Sidebar!, tabs: TabBar!
-    let stage = NSView()
+    let stage = Stage()
     let divider = Divider()
     static let barHeight: CGFloat = 36
     var fakeFull = false
@@ -339,6 +447,32 @@ final class RootView: NSView {
         tabs.lead = store.sidebarHidden && !isFull ? 80 : 8
         tabs.frame = NSRect(x: w, y: 0, width: bounds.width - w, height: Self.barHeight)
         stage.frame = NSRect(x: w, y: Self.barHeight, width: bounds.width - w, height: max(0, bounds.height - Self.barHeight))
+    }
+}
+
+/// Holds the terminals. They are placed by hand: one fills it, or two share it.
+@MainActor
+final class Stage: NSView {
+    var onLayout: (() -> Void)?
+    override func resizeSubviews(withOldSize s: NSSize) { onLayout?() }
+    override func layout() {
+        super.layout()
+        onLayout?()
+    }
+}
+
+/// The line between two terminals side by side.
+@MainActor
+final class SplitLine: NSView {
+    var onDrag: ((CGFloat) -> Void)?
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+    override func mouseDown(with e: NSEvent) {}
+    override func mouseDragged(with e: NSEvent) { onDrag?(e.locationInWindow.x) }
+    override func draw(_ r: NSRect) {
+        NSColor.chromeLine.setFill()
+        NSRect(x: floor(bounds.midX) - 0.5, y: 0, width: 1, height: bounds.height).fill()
     }
 }
 

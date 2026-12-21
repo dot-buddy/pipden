@@ -9,6 +9,14 @@ func fail(_ s: String, _ code: Int32 = 1) -> Never {
 let env = ProcessInfo.processInfo.environment
 let path = env["PIPDEN_SOCKET"] ?? NSHomeDirectory() + "/Library/Application Support/pipden/control.sock"
 var argv = Array(CommandLine.arguments.dropFirst())
+
+// Answered here, so it works while the app is closed. This command is Contents/Helpers/pipden in the app; ~/.local/bin/pipden links to it.
+if let first = argv.first, ["version", "--version", "-v"].contains(first) {
+    let contents = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
+    guard let plist = contents?.appendingPathComponent("Info.plist"), let info = NSDictionary(contentsOf: plist), let version = info["CFBundleShortVersionString"] as? String else { fail("this command is not inside pipden.app") }
+    print("pipden " + version)
+    exit(0)
+}
 // If the last argument is "-", use standard input as the text.
 if argv.last == "-" { argv[argv.count - 1] = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self) }
 

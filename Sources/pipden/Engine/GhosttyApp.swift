@@ -29,47 +29,48 @@ final class GhosttyApp {
         }
         config = Self.loadConfig()
 
-        var rt = ghostty_runtime_config_s()
-        rt.userdata = nil
-        rt.supports_selection_clipboard = false
-        rt.wakeup_cb = { _ in
+        var rt = ghostty_runtime_config_s(
+        userdata: nil,
+        supports_selection_clipboard: false,
+        wakeup_cb: { _ in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if let app = GhosttyApp.shared.app { ghostty_app_tick(app) }
                 }
             }
-        }
-        rt.action_cb = { _, target, action in GhosttyApp.handle(target: target, action: action) }
-        rt.read_clipboard_cb = { ud, kind, state in
-            guard kind == GHOSTTY_CLIPBOARD_STANDARD, let view = TerminalView.from(ud) else { return false }
-            guard let text = Clipboard.read() else { return false }
+        },
+        action_cb: { _, target, action in GhosttyApp.handle(target: target, action: action) },
+        // Only plain text goes in and out of the clipboard.
+        read_clipboard_cb: { ud, kind, state, mimes, count, list in
+            guard kind == GHOSTTY_CLIPBOARD_STANDARD, let view = TerminalView.from(ud) else { return GHOSTTY_CLIPBOARD_READ_UNSUPPORTED }
+            let wantsText = (0..<count).contains { String(cString: mimes[$0]) == "text/plain" }
+            let text = Clipboard.read()
+            if (text == nil || !wantsText) && !list { return GHOSTTY_CLIPBOARD_READ_UNAVAILABLE }
             let bits = UInt(bitPattern: state)
-            onMain { view.completeClipboard(text, state: bits, confirmed: false) }
-            return true
-        }
-        rt.confirm_read_clipboard_cb = { ud, str, state, request in
-            guard let view = TerminalView.from(ud), let str else { return }
-            let text = String(cString: str), bits = UInt(bitPattern: state)
-            onMain { view.confirmClipboardRead(text, state: bits, isPaste: request == GHOSTTY_CLIPBOARD_REQUEST_PASTE) }
-        }
-        rt.write_clipboard_cb = { ud, kind, content, count, confirm in
-            guard kind == GHOSTTY_CLIPBOARD_STANDARD, let content, count > 0 else { return }
-            let items = UnsafeBufferPointer(start: content, count: count)
-            // Several forms of the same selection arrive (text/plain, text/html). Use only plain text.
-            let pick = items.first { $0.mime.map { String(cString: $0) } == "text/plain" } ?? items[0]
-            guard let data = pick.data else { return }
-            let text = String(cString: data)
+            onMain { view.completeClipboard(wantsText ? text : nil, available: text == nil ? [] : ["text/plain"], state: bits, confirmed: false) }
+            return GHOSTTY_CLIPBOARD_READ_STARTED
+        },
+        confirm_read_clipboard_cb: { ud, confirm, state, request in
+            let bits = UInt(bitPattern: state)
+            let c = confirm.pointee
+            let text = c.contents.flatMap { p in GhosttyApp.plainText(UnsafeBufferPointer(start: p, count: c.contents_len)) }
+            let available = c.available.map { p in (0..<c.available_len).map { String(cString: p[$0]) } } ?? []
+            guard let view = TerminalView.from(ud) else { return }
+            onMain { view.confirmClipboardRead(text, available: available, state: bits, isPaste: request == GHOSTTY_CLIPBOARD_REQUEST_PASTE) }
+        },
+        write_clipboard_cb: { ud, kind, content, count, confirm in
+            guard kind == GHOSTTY_CLIPBOARD_STANDARD, count > 0, let text = GhosttyApp.plainText(UnsafeBufferPointer(start: content, count: count)) else { return }
             let view = TerminalView.from(ud)
             onMain {
                 if confirm { view?.confirmClipboardWrite(text) } else { Clipboard.write(text) }
             }
-        }
-        rt.close_surface_cb = { ud, _ in
+        },
+        close_surface_cb: { ud, _ in
             guard let view = TerminalView.from(ud) else { return }
             // A surface must not be freed inside the callback, so do it on the next turn.
             DispatchQueue.main.async { MainActor.assumeIsolated { view.onClose?() } }
-        }
-        app = ghostty_app_new(&rt, config)
+        })
+        app = config.flatMap { ghostty_app_new(&rt, $0) }
         if app == nil { NSLog("pipden: ghostty_app_new failed") }
 
         let nc = NotificationCenter.default
@@ -122,6 +123,12 @@ final class GhosttyApp {
     /// Background colour at launch (light side). The engine only reports changes, so when we start in light mode we have to read it.
     var background: NSColor? { config.flatMap { Self.background(of: $0) } }
 
+    /// The text/plain form among the forms the engine offers. Its bytes are not null-terminated.
+    nonisolated static func plainText(_ items: UnsafeBufferPointer<ghostty_clipboard_content_s>) -> String? {
+        guard let item = items.first(where: { String(cString: $0.mime) == "text/plain" }) else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: item.data, count: item.len), as: UTF8.self)
+    }
+
     private nonisolated static func background(of config: ghostty_config_t?) -> NSColor? {
         var c = ghostty_config_color_s()
         let key = "background"
@@ -144,12 +151,10 @@ final class GhosttyApp {
             // Closing through the engine shortcut (⌥⌘W). A person pressed it, so ask as with ⌘W.
             DispatchQueue.main.async { MainActor.assumeIsolated { view?.onAskClose?() } }
         case GHOSTTY_ACTION_SET_TITLE:
-            guard let c = a.set_title.title else { return false }
-            let title = String(cString: c)
+            let title = String(cString: a.set_title.title)
             onMain { view?.onTitle?(title) }
         case GHOSTTY_ACTION_PWD:
-            guard let c = a.pwd.pwd else { return false }
-            let pwd = String(cString: c)
+            let pwd = String(cString: a.pwd.pwd)
             onMain { view?.setPwd(pwd) }
         case GHOSTTY_ACTION_MOUSE_SHAPE:
             onMain { view?.setCursor(a.mouse_shape) }
@@ -157,24 +162,23 @@ final class GhosttyApp {
             let visible = a.mouse_visibility == GHOSTTY_MOUSE_VISIBLE
             onMain { NSCursor.setHiddenUntilMouseMoves(!visible) }
         case GHOSTTY_ACTION_OPEN_URL:
-            guard let p = a.open_url.url else { return false }
-            let raw = String(decoding: UnsafeRawBufferPointer(start: p, count: Int(a.open_url.len)), as: UTF8.self)
+            let raw = String(decoding: UnsafeRawBufferPointer(start: a.open_url.url, count: Int(a.open_url.len)), as: UTF8.self)
             onMain { view?.openLink(raw) }
         case GHOSTTY_ACTION_MOUSE_OVER_LINK:
             let m = a.mouse_over_link
-            let link = m.url.flatMap { m.len > 0 ? String(decoding: UnsafeRawBufferPointer(start: $0, count: Int(m.len)), as: UTF8.self) : nil }
+            let link = m.len > 0 ? String(decoding: UnsafeRawBufferPointer(start: m.url, count: Int(m.len)), as: UTF8.self) : nil
             onMain { view?.onLink?(link.map(TerminalView.withoutLabel)) }
         case GHOSTTY_ACTION_RING_BELL:
             break
         case GHOSTTY_ACTION_DESKTOP_NOTIFICATION:
             let n = a.desktop_notification
-            let title = n.title.map { String(cString: $0) } ?? "", body = n.body.map { String(cString: $0) } ?? ""
+            let title = String(cString: n.title), body = String(cString: n.body)
             onMain { view?.onNotify?(title, body) }
         case GHOSTTY_ACTION_SCROLLBAR:
             let s = a.scrollbar
             onMain { view?.onScroll?(Int(s.total), Int(s.offset), Int(s.len)) }
         case GHOSTTY_ACTION_START_SEARCH:
-            let needle = a.start_search.needle.map { String(cString: $0) } ?? ""
+            let needle = String(cString: a.start_search.needle)
             onMain { view?.onSearch?(.start(needle)) }
         case GHOSTTY_ACTION_END_SEARCH:
             onMain { view?.onSearch?(.end) }

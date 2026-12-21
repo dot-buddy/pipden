@@ -257,7 +257,9 @@ final class Windows {
     // MARK: Notifications
 
     private func isWatching(_ tab: Tab) -> Bool {
-        NSApp.isActive && current.window.isKeyWindow && tab === current.store.selected?.selectedTab
+        guard NSApp.isActive, current.window.isKeyWindow, let ws = current.store.selected, let shown = ws.selectedTab else { return false }
+        // The tab beside it is on screen too.
+        return tab === shown || tab === ws.partner(of: shown)
     }
 
     func notify(_ tab: Tab, title: String, body: String, desktop: Bool = true) {

@@ -70,13 +70,16 @@ macOS treats programs in a tab as pipden. The first time one of them wants your 
 | ⌘N, ⌘T, ⌘⇧N | New workspace, tab, window |
 | ⌘1 … ⌃1 … | Go to a workspace, a tab. Hold ⌘ or ⌃ to see the numbers; from the tenth on, type both digits |
 | ⌘⇧U | Go to the next tab with something unread |
+| ⌘D | Open a tab beside this one. Drag the line between them to share the width |
+| ⌘⇧D | Unsplit: both tabs stay open, shown one at a time again |
+| ⌘⌥←, ⌘⌥→ | Go to the left or right one of two side by side |
 | ⌘W, ⌘⇧W | Close the tab, the workspace |
 | ⌘⇧T | Reopen what you closed last |
 | ⌘⇧R | Rename the workspace |
 | ⌘F, ⌘K, ⌘B | Find, clear, sidebar |
 | ⌘-click | Open a link, a file, or a picture (such as Claude Code's thumbnails) in its app. With ⌥ too, show it in Finder |
 
-Drag workspaces to reorder them, and drop a tab on a workspace to move it there. Right-click a workspace for colours.
+Drag workspaces to reorder them, and drop a tab on a workspace to move it there. Drop a tab on the left or right half of the terminal to show it beside the one there; drag it away in the tab bar to separate them. Right-click a workspace for colours.
 
 ## Settings
 
@@ -100,7 +103,7 @@ It works only in pipden's own tabs. To use it from other terminals, tmux or back
 ## Good to know
 
 - A reply that Claude is in the middle of, and programs running in a shell, end when pipden quits. The conversation comes back, the program does not.
-- Split panes are left out on purpose.
+- Two tabs side by side is as far as splitting goes: no top and bottom, no third.
 - The screen is in English. Input methods such as Korean and Japanese work in the terminal.
 
 ## Uninstall

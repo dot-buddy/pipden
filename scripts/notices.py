@@ -14,12 +14,12 @@ for f in [ENGINE / "build.zig.zon", *ENGINE.glob("pkg/*/build.zig.zon")]:
 pkg = lambda name, file: ENGINE / "zig-pkg" / hashes[name] / file
 
 PARTS = [
-    ("Ghostty (cmux team fork https://github.com/manaflow-ai/ghostty, commit 88c3325dc9698d887da7e07ee0f9b79c53020be2, with patches/link-korean.patch)", "MIT", [ENGINE / "LICENSE"]),
+    ("Ghostty (https://github.com/ghostty-org/ghostty, commit 5123a918e0fcac363bbeeb8fbb906a72eaa7a6d8, with patches/embed-api.patch, patches/link-korean.patch, patches/picture-under-mouse.patch, patches/process-group-reap.patch)", "MIT", [ENGINE / "LICENSE"]),
     ("Dot Buddy characters and icon (https://github.com/dot-buddy/characters)", "CC BY-NC 4.0", [ROOT / "art/LICENSE-dot-buddy.md"]),
     ("GNU libintl, from gettext 0.24 (https://www.gnu.org/software/gettext/). Linked into the app; see \"Relinking\" below", "LGPL-2.1-or-later", [OURS / "LGPL-2.1.txt"]),
     ("Shell integration scripts ghostty/shell-integration/bash/ghostty.bash, zsh/.zshenv and zsh/ghostty-integration, based on kitty (https://github.com/kovidgoyal/kitty). Separate files that the shell reads", "GPL-3.0-or-later", [OURS / "GPL-3.0.txt"]),
     ("bash-preexec (https://github.com/rcaloras/bash-preexec)", "MIT", [OURS / "bash-preexec.txt"]),
-    ("z2d 0.11.0 (source: https://github.com/vancluever/z2d)", "MPL-2.0", [OURS / "MPL-2.0.txt"]),
+    ("z2d 0.13.2 (source: https://github.com/vancluever/z2d)", "MPL-2.0", [OURS / "MPL-2.0.txt"]),
     ("Terminal themes from iTerm2-Color-Schemes (https://github.com/mbadolato/iTerm2-Color-Schemes), each with one palette line added by our build", "MIT", [OURS / "iterm2-color-schemes.txt"]),
     ("JetBrains Mono (https://github.com/JetBrains/JetBrainsMono)", "OFL-1.1", [pkg("jetbrains_mono", "OFL.txt")]),
     ("Symbols Nerd Font (https://github.com/ryanoasis/nerd-fonts)", "MIT", [pkg("nerd_fonts_symbols_only", "LICENSE")]),
@@ -37,7 +37,6 @@ PARTS = [
     ("libxev", "MIT", [pkg("libxev", "LICENSE")]),
     ("zig-objc", "MIT", [pkg("zig_objc", "LICENSE")]),
     ("uucode", "MIT", [pkg("uucode", "LICENSE.md")]),
-    ("itijah", "see below", [pkg("itijah", "LICENSE")]),
     ("libvaxis", "MIT", [pkg("vaxis", "LICENSE")]),
     ("zf", "MIT", [pkg("zf", "LICENSE")]),
 ]

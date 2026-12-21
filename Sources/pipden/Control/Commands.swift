@@ -15,7 +15,7 @@ struct Commands {
       list                         workspaces, tabs and Claude state (tree --json for JSON)
       new-workspace [--name N] [--cwd D] [--command C] [--focus true]
       new-window [--name N] [--cwd D] [--command C] [--focus true]      open a window
-      new-tab [--workspace W] [--name N] [--cwd D] [--command C] [--focus true]
+      new-tab [--workspace W] [--name N] [--cwd D] [--command C] [--focus true] [--beside left|right]
       select-workspace --workspace W      select-tab --surface S
       close-workspace --workspace W       close-surface [--surface S]
       rename-workspace [--workspace W] NAME    rename-tab [--surface S] NAME
@@ -29,6 +29,7 @@ struct Commands {
       set-progress VALUE --label TEXT [--workspace W]         clear-progress
       surface resume show [--workspace W]   the Claude session to resume
       agent message W [--from NAME] TEXT   talk to the Claude in that workspace
+      version                      the installed version
 
     New workspaces open in the window of the calling tab. W and S are looked up in all windows.
     W and S are workspace:3, surface:5 or a UUID. Without them, the calling tab is used.
@@ -141,7 +142,11 @@ struct Commands {
             let s = state.openWindow(cwd: try folder() ?? cwd, name: a.options["name"] ?? a.words.first, input: a.options["command"], focus: a.flag("focus"))
             return "OK workspace:\(s.workspaces[0].ref)"
         case "new-tab", "new-surface":
-            let w = try workspace(), t = owner(w).newTab(in: w, cwd: try folder(), name: a.options["name"], input: a.options["command"], select: a.flag("focus"))
+            let w = try workspace(), store = owner(w), shown = w.selectedTab
+            let side: Store.Side? = switch a.options["beside"] { case nil: nil; case "left": .left; case "right": .right; default: throw Failure("--beside is left or right") }
+            if side != nil, let shown, w.partner(of: shown) != nil { throw Failure("\(shown.name) already has a tab beside it") }
+            let t = store.newTab(in: w, cwd: try folder(), name: a.options["name"], input: a.options["command"], select: a.flag("focus"))
+            if let side, let shown { store.pair(t, beside: shown, on: side, select: a.flag("focus")) }
             return "OK surface:\(t.ref)"
         case "select-workspace", "select":
             if a.options["workspace"] == nil, let w = a.words.first { a.options["workspace"] = w }
@@ -269,7 +274,7 @@ struct Commands {
         state.stores.enumerated().map { i, store in (state.stores.count > 1 ? ["window:\(i + 1)\(store === state.current ? " (current)" : "")"] : []) + store.workspaces.map { w in
             let status = WorkspaceRow.counts(w).map { "\($0.n) \($0.name)" }.joined(separator: "   ")
             let head = "\(w === store.selected ? "*" : " ") workspace:\(w.ref)  \(w.name)" + (status.isEmpty ? "" : "  [\(status)]") + (w.unread ? "  (unread)" : "")
-            return ([head] + w.tabs.map { "    \($0 === w.selectedTab ? ">" : " ") surface:\($0.ref)  \($0.name)" + ($0.claude.map { "  <\($0.phase)>" } ?? "") + "  \(($0.cwd as NSString).abbreviatingWithTildeInPath)" }).joined(separator: "\n")
+            return ([head] + w.tabs.map { "    \($0 === w.selectedTab ? ">" : " ") surface:\($0.ref)  \($0.name)" + ($0.claude.map { "  <\($0.phase)>" } ?? "") + "  \(($0.cwd as NSString).abbreviatingWithTildeInPath)" + (w.partner(of: $0).map { "  [beside surface:\($0.ref)]" } ?? "") }).joined(separator: "\n")
         } }.joined().joined(separator: "\n")
     }
 
@@ -280,6 +285,7 @@ struct Commands {
                                         "selected": t === w.selectedTab, "unread": t.unread, "here": env["PIPDEN_TAB_ID"] == t.id.uuidString]
                 if let s = t.session { d["session"] = ["id": s.id, "cwd": s.cwd, "live": t.claude != nil] }
                 if let c = t.claude { d["claude"] = ["status": "\(c.phase)", "pid": Int(c.pid)] }
+                if let p = w.pair(of: t), let o = w.partner(of: t) { d["beside"] = ["ref": "surface:\(o.ref)", "side": p.left == t.id ? "left" : "right"] }
                 return d
             }
             return ["id": w.id.uuidString, "ref": "workspace:\(w.ref)", "title": w.name, "custom_title": w.customName as Any? ?? NSNull(), "index": i, "selected": w === store.selected && store === state.current, "window": "window:\(n)",

@@ -33,6 +33,8 @@ final class TerminalView: NSView, NSMenuItemValidation {
     /// Device number of this terminal. Used to find which tab a running Claude is in.
     private(set) var tty: UInt32? { didSet { onTTY?() } }
     var onTTY: (() -> Void)?
+    /// It became the first responder, by a click or otherwise.
+    var onFocus: (() -> Void)?
     private var cursor: NSCursor = .iBeam
     private var focused = false
     private var markedText = ""
@@ -307,7 +309,7 @@ final class TerminalView: NSView, NSMenuItemValidation {
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
-        if ok { syncFocus(first: true) }
+        if ok { syncFocus(first: true); onFocus?() }
         return ok
     }
 
@@ -373,15 +375,28 @@ final class TerminalView: NSView, NSMenuItemValidation {
 
     // MARK: Clipboard
 
-    func completeClipboard(_ text: String, state: UInt, confirmed: Bool) {
-        guard let surface else { return }
-        ghostty_surface_complete_clipboard_request(surface, text, UnsafeMutableRawPointer(bitPattern: state), confirmed)
+    /// text: nil when there is no plain text to give. available: the forms the clipboard holds, for a program that asked for the list.
+    func completeClipboard(_ text: String?, available: [String], state: UInt, confirmed: Bool) {
+        guard let surface, let request = UnsafeMutableRawPointer(bitPattern: state) else { return }
+        guard let mime = strdup("text/plain"), let data = strdup(text ?? "") else { return }
+        let names = available.compactMap { strdup($0) }
+        defer { free(mime); free(data); names.forEach { free($0) } }
+        var item = ghostty_clipboard_content_s(mime: mime, data: data, len: strlen(data))
+        let list = names.map { UnsafePointer($0) }
+        withUnsafePointer(to: &item) { one in
+            list.withUnsafeBufferPointer { l in
+                var done = ghostty_clipboard_complete_s(contents: text == nil ? nil : one, contents_len: text == nil ? 0 : 1, available: l.baseAddress, available_len: l.count, confirmed: confirmed, remember: false)
+                ghostty_surface_complete_clipboard_request(surface, &done, request)
+            }
+        }
     }
 
     /// Always answer, whether allowed or denied, or the engine's request is never released.
-    func confirmClipboardRead(_ text: String, state: UInt, isPaste: Bool) {
-        ask(isPaste ? L("Pasting several lines may run them right away") : L("A program wants to read the clipboard"), text, byUser: isPaste) { [weak self] ok in
-            self?.completeClipboard(ok ? text : "", state: state, confirmed: true)
+    func confirmClipboardRead(_ text: String?, available: [String], state: UInt, isPaste: Bool) {
+        let shown = text ?? available.joined(separator: "\n")
+        ask(isPaste ? L("Pasting several lines may run them right away") : L("A program wants to read the clipboard"), shown, byUser: isPaste) { [weak self] ok in
+            guard let self, let surface, let request = UnsafeMutableRawPointer(bitPattern: state) else { return }
+            if ok { completeClipboard(text, available: available, state: state, confirmed: true) } else { ghostty_surface_deny_clipboard_request(surface, request) }
         }
     }
 

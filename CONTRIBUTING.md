@@ -15,7 +15,7 @@ Welcome:
 
 Out of scope:
 
-- Split panes, pinned items, a command palette, a built-in browser or editor
+- Splits beyond two tabs side by side, pinned items, a command palette, a built-in browser or editor
 - Chat features, calls to an AI service, answering or approving things for an agent
 - Accounts, sync, statistics, anything else that uses the network
 - Intel Macs, macOS 14 and earlier

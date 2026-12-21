@@ -3,12 +3,22 @@
 
   python3 -I tests/smoke.py dist/pipden.app [screenshot.png]
 """
-import json, os, re, sys, time
+import json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app import App, Checks, SESSION, run
 
 check = Checks()
+# Through a link, as ~/.local/bin/pipden is, and with the app closed.
+link = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"pipden-version-{os.getpid()}")
+os.symlink(os.path.abspath(sys.argv[1]) + "/Contents/Helpers/pipden", link)
+try:
+    got = subprocess.run([link, "version"], capture_output=True, text=True, env={"PIPDEN_SOCKET": "/nonexistent"})
+    want = "pipden " + subprocess.run(["plutil", "-extract", "CFBundleShortVersionString", "raw", sys.argv[1] + "/Contents/Info.plist"], capture_output=True, text=True).stdout.strip()
+    check("version without the app", got.returncode == 0 and got.stdout.strip() == want, (got.returncode, got.stdout, got.stderr, want))
+finally:
+    os.remove(link)
+
 with App(sys.argv[1]) as app:
     app.start()
     app("send", "--", "echo sum $((40+2))\\n")

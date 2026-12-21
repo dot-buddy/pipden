@@ -91,6 +91,15 @@ final class Workspace {
     var progress: String?
     var subagents = 0
     var shells = 0
+    /// Tabs shown side by side. The two are next to each other in `tabs`, left first. A tab is in one pair at most.
+    var pairs: [Pair] = []
+
+    struct Pair: Codable, Equatable {
+        var left: UUID
+        var right: UUID
+        /// The share of the width the left one gets.
+        var ratio = 0.5
+    }
 
     init(id: UUID = UUID(), ref: Int, customName: String? = nil) {
         self.id = id
@@ -101,6 +110,31 @@ final class Workspace {
     var selectedTab: Tab? { tabs.first { $0.id == selectedTabID } ?? tabs.first }
     var name: String { customName ?? selectedTab?.name ?? L("New Workspace") }
     var unread: Bool { tabs.contains { $0.unread } }
+
+    func pair(of tab: Tab) -> Pair? { pairs.first { $0.left == tab.id || $0.right == tab.id } }
+    func partner(of tab: Tab) -> Tab? {
+        guard let p = pair(of: tab) else { return nil }
+        let other = p.left == tab.id ? p.right : p.left
+        return tabs.first { $0.id == other }
+    }
+
+    /// Drops pairs whose tabs are gone or no longer next to each other. If the two changed places, they change sides.
+    func tidyPairs() {
+        var seen = Set<UUID>()
+        pairs = pairs.compactMap { p in
+            guard let l = tabs.firstIndex(where: { $0.id == p.left }), let r = tabs.firstIndex(where: { $0.id == p.right }), abs(l - r) == 1,
+                  !seen.contains(p.left), !seen.contains(p.right) else { return nil }
+            seen.formUnion([p.left, p.right])
+            return l < r ? p : Pair(left: p.right, right: p.left, ratio: 1 - p.ratio)
+        }
+    }
+
+    /// Where to insert a tab so that it does not come between the two of a pair.
+    func insertionIndex(_ i: Int) -> Int {
+        let i = min(max(0, i), tabs.count)
+        guard i > 0, i < tabs.count, pair(of: tabs[i])?.right == tabs[i].id else { return i }
+        return i + 1
+    }
     /// The extra line under the name.
     var noteLine: String { (notes.sorted { $0.key < $1.key }.map(\.value.text) + [progress].compactMap { $0 }).joined(separator: " · ") }
 }
@@ -129,6 +163,7 @@ struct SavedWorkspace: Codable {
     var selectedTabID: UUID?
     var notes: [String: Workspace.Note]?
     var label: String?
+    var pairs: [Workspace.Pair]?
 }
 
 /// One closed item: a single tab (tabIndex), a whole window (window), or a whole workspace if neither is set.

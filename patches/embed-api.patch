@@ -1,0 +1,109 @@
+diff --git a/include/ghostty.h b/include/ghostty.h
+index 439195c..f7a5fdc 100644
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -1228,6 +1228,8 @@ GHOSTTY_API bool ghostty_surface_key_is_binding(ghostty_surface_t,
+                                                    ghostty_input_key_s,
+                                                    ghostty_binding_flags_e* GHOSTTY_NULLABLE);
+ GHOSTTY_API void ghostty_surface_text(ghostty_surface_t, const char*, uintptr_t);
++// pipden: text committed by the input method, sent as typed text, not a paste.
++GHOSTTY_API void ghostty_surface_text_input(ghostty_surface_t, const char*, uintptr_t);
+ GHOSTTY_API void ghostty_surface_paste_text(ghostty_surface_t, const char*, uintptr_t);
+ GHOSTTY_API void ghostty_surface_preedit(ghostty_surface_t, const char* GHOSTTY_NULLABLE, uintptr_t);
+ GHOSTTY_API bool ghostty_surface_mouse_captured(ghostty_surface_t);
+diff --git a/src/Surface.zig b/src/Surface.zig
+index 59ea36d..6e4921e 100644
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -3468,6 +3468,31 @@ pub fn textCallback(self: *Surface, text: []const u8) !void {
+     try self.completeClipboardPaste(text, true);
+ }
+ 
++/// pipden: sends text the input method committed, as typed text. Unlike
++/// textCallback it is not a paste: no bracketed paste wrapper and no paste
++/// protection. A line break is sent as Enter (\r).
++pub fn textInputCallback(self: *Surface, text: []const u8) !void {
++    crash.sentry.thread_state = self.crashThreadState();
++    defer crash.sentry.thread_state = null;
++
++    if (text.len == 0) return;
++    if (self.child_exited) {
++        self.close();
++        return;
++    }
++
++    const buf = try self.alloc.dupe(u8, text);
++    defer self.alloc.free(buf);
++    std.mem.replaceScalar(u8, buf, '\n', '\r');
++    self.queueIo(try termio.Message.writeReq(self.alloc, buf), .unlocked);
++
++    self.renderer_state.mutex.lockUncancelable(global.io());
++    defer self.renderer_state.mutex.unlock(global.io());
++    if (self.config.selection_clear_on_typing) try self.clearSelection();
++    if (self.config.scroll_to_bottom.keystroke) try self.scrollToBottom();
++    try self.queueRender();
++}
++
+ /// Callback for when the surface is fully visible or not, regardless
+ /// of focus state. This is used to pause rendering when the surface
+ /// is not visible, and also re-render when it becomes visible again.
+diff --git a/src/apprt/embedded.zig b/src/apprt/embedded.zig
+index 75fb7c8..a8a24be 100644
+--- a/src/apprt/embedded.zig
++++ b/src/apprt/embedded.zig
+@@ -1272,6 +1272,13 @@ pub const Surface = struct {
+         };
+     }
+ 
++    /// pipden: see ghostty_surface_text_input.
++    pub fn textInputCallback(self: *Surface, text: []const u8) void {
++        self.core_surface.textInputCallback(text) catch |err| {
++            log.err("error in text input callback err={}", .{err});
++        };
++    }
++
+     /// Paste explicit text into the surface as if it came from the
+     /// clipboard, regardless of the actual clipboard contents. Unlike
+     /// textCallback, this honors paste protection: unsafe text routes
+@@ -2252,6 +2319,16 @@ pub const CAPI = struct {
+         surface.textCallback(ptr[0..len]);
+     }
+ 
++    /// pipden: sends text the input method committed as typed text, not a
++    /// paste. Line breaks become Enter.
++    export fn ghostty_surface_text_input(
++        surface: *Surface,
++        ptr: [*]const u8,
++        len: usize,
++    ) void {
++        surface.textInputCallback(ptr[0..len]);
++    }
++
+     /// Paste text into the terminal as if it came from the clipboard.
+     /// Unlike ghostty_surface_text, this applies paste protection, so
+     /// unsafe text (e.g. containing newlines) requests confirmation via
+@@ -2607,6 +2684,24 @@ pub const CAPI = struct {
+             surface.renderer_thread.wakeup.notify() catch {};
+         }
+ 
++        /// pipden: gives back (false) or takes again (true) the graphics
++        /// memory of a hidden surface. The terminal and its process stay;
++        /// the render thread frees the swap chain and shaders and rebuilds
++        /// them on the next draw. Returns false if realizing failed.
++        export fn ghostty_surface_set_renderer_realized(ptr: *Surface, realized: bool) bool {
++            const surface = &ptr.core_surface;
++            if (realized) {
++                surface.displayRealized() catch |err| {
++                    log.warn("error realizing renderer err={}", .{err});
++                    return false;
++                };
++                surface.renderer_thread.wakeup.notify() catch {};
++            } else {
++                surface.displayUnrealized();
++            }
++            return true;
++        }
++
+         /// This returns a CTFontRef that should be used for quicklook
+         /// highlighted text. This is always the primary font in use
+         /// regardless of the selected text. If coretext is not in use

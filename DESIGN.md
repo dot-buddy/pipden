@@ -7,12 +7,13 @@ Claude Code 세션을 여러 개 켜 두고 쓰는 macOS 터미널이다. 무엇
 ## 범위
 실제로 쓰는 기능만 남긴다. 몇 달 치 사용 기록에서 화면 분할·핀·그룹은 0번이었고, 워크스페이스 10~16개에 탭 15~28개를 늘 켜 두고 있었다.
 
-- 넣은 것: 워크스페이스 사이드바(이름·순서·색), 탭, 여러 창, Claude 상태, 알림, 전체 복원, 닫은 것 되살리기, 밖에서 조작하는 명령, 자동 업데이트.
-- 뺀 것: 화면 분할, 핀·그룹, 명령 팔레트, 클라우드·SSH 관리, 통계, 내장 브라우저(링크는 기본 브라우저로).
+- 넣은 것: 워크스페이스 사이드바(이름·순서·색), 탭, 여러 창, Claude 상태, 알림, 전체 복원, 닫은 것 되살리기, 밖에서 조작하는 명령, 자동 업데이트, 탭 두 개 좌우 나란히(2026-12-21 오너 요청: k9s 를 옆에 띄워 두기).
+- 좌우 나란히는 칸을 새로 만들지 않고 탭 두 개를 붙여 보여 준다(`Workspace.pairs`). 그래서 복원·Claude 상태·⌘⇧T·닫기 확인·`surface` 번호가 탭 단위 그대로 돈다. 두 탭은 `tabs` 에서 늘 이웃이고, 탭 막대에서 끌어 떼면 풀린다.
+- 뺀 것: 위아래·세 칸 이상 나누기, 핀·그룹, 명령 팔레트, 클라우드·SSH 관리, 통계, 내장 브라우저(링크는 기본 브라우저로).
 
 ## 엔진
-- libghostty 를 직접 빌드한다(`scripts/engine.sh`). 커밋은 88c3325dc9698d887da7e07ee0f9b79c53020be2 이고, 공식 Ghostty 가 아니라 cmux 팀 포크(manaflow-ai/ghostty)의 것이다. 포크 전용 API 는 헤더에 `cmux fork` 주석이 있다.
-- 우리가 엔진에서 고친 것은 둘이다. `patches/picture-under-mouse.patch` 는 마우스 아래 kitty 그림(Claude Code 썸네일)을 꺼내는 C 함수를 더한다. ⌘-클릭하면 앱이 PNG 로 저장(`~/Library/Caches/pipden/Pictures`, 하루 지나면 지움)해 기본 앱으로 연다. `patches/link-korean.patch` 는 링크 밑줄이 확장자나 폴더의 `/` 뒤에 붙은 한글 조사에서 끊기게 하고, 공백 뒤의 한글은 `/`나 확장자로 이어질 때만(`/새 폴더/a`) 경로로 본다.
+- libghostty 를 직접 빌드한다(`scripts/engine.sh`, Zig 0.17). 커밋은 공식 Ghostty(ghostty-org/ghostty) main 의 5123a918e0fcac363bbeeb8fbb906a72eaa7a6d8 이다. 0.1.4 까지는 cmux 팀 포크(manaflow-ai/ghostty)였고, 0.1.5 에서 본가로 옮겼다. 매주 월요일 `.github/workflows/engine-update.yml` 이 본가 main 에 우리 패치를 붙여 빌드·시험하고, 통과하면 ENGINE 을 옮기는 PR 을, 실패하면 이슈를 연다. 머지와 릴리스는 사람이 한다.
+- 우리가 엔진에서 고친 것은 넷이다. `patches/embed-api.patch` 는 포크에만 있던 C 함수 둘을 다시 만든다. `ghostty_surface_text_input` 은 입력기가 확정한 글자를 붙여넣기가 아닌 타이핑으로 보내고, `ghostty_surface_set_renderer_realized` 는 숨은 탭의 그래픽 메모리를 본가의 `displayUnrealized` 로 돌려준다. `patches/process-group-reap.patch` 는 탭을 닫을 때 프로세스 그룹이 다 끝날 때까지 SIGHUP 을 보내고, 12초(Claude Code SessionEnd 훅 10초 + 여유) 뒤에는 SIGKILL 로 올린다. 폭 조절 때 p10k 프롬프트가 쌓이던 문제는 본가 8ad3f607f 가 고쳐서 우리 패치는 뺐다. 본가는 앱 실행 파일 폴더(`Contents/MacOS`)를 탭 PATH 에 붙이는데, 거기 `pipden` 은 앱 자신이라 탭 환경에 PATH 를 직접 넘겨 막는다(`MainWindow.swift`). `patches/picture-under-mouse.patch` 는 마우스 아래 kitty 그림(Claude Code 썸네일)을 꺼내는 C 함수를 더한다. ⌘-클릭하면 앱이 PNG 로 저장(`~/Library/Caches/pipden/Pictures`, 하루 지나면 지움)해 기본 앱으로 연다. `patches/link-korean.patch` 는 링크 밑줄이 확장자나 폴더의 `/` 뒤에 붙은 한글 조사에서 끊기게 하고, 공백 뒤의 한글은 `/`나 확장자로 이어질 때만(`/새 폴더/a`) 경로로 본다.
 - zig 는 0.16 이어야 하고 Metal Toolchain 이 필요하다.
 
 ## 구조

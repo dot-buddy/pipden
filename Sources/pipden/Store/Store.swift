@@ -74,7 +74,7 @@ final class Store {
     @discardableResult
     func newTab(in ws: Workspace, cwd: String? = nil, name: String? = nil, input: String? = nil, select: Bool = true) -> Tab {
         let tab = Tab(cwd: cwd ?? ws.selectedTab?.cwd ?? Files.home, customName: name, startInput: input)
-        let at = ws.tabs.firstIndex { $0.id == ws.selectedTabID }.map { $0 + 1 } ?? ws.tabs.count
+        let at = ws.tabs.firstIndex { $0.id == ws.selectedTabID }.map { ws.insertionIndex($0 + 1) } ?? ws.tabs.count
         ws.tabs.insert(tab, at: at)
         if select { self.select(tab) } else { changed() }
         return tab
@@ -126,23 +126,86 @@ final class Store {
         changed()
     }
 
-    func move(_ tab: Tab, in ws: Workspace, to index: Int) {
-        guard let from = ws.tabs.firstIndex(where: { $0 === tab }) else { return }
+    /// Returns where it went: it hops over two tabs side by side instead of coming between them.
+    @discardableResult
+    func move(_ tab: Tab, in ws: Workspace, to index: Int) -> Int {
+        guard let from = ws.tabs.firstIndex(where: { $0 === tab }) else { return -1 }
         ws.tabs.remove(at: from)
-        ws.tabs.insert(tab, at: min(max(0, index), ws.tabs.count))
+        var to = min(max(0, index), ws.tabs.count)
+        // Between the two of a pair it stays on the side it came from, until it reaches the far one.
+        if to > 0, to < ws.tabs.count, let p = ws.pair(of: ws.tabs[to]), p.left == ws.tabs[to - 1].id, p.left != tab.id, p.right != tab.id {
+            to += index > from ? -1 : 1
+        }
+        ws.tabs.insert(tab, at: to)
+        guard to != from else { return from }
+        // Dragged away from its partner, a tab stands alone again. Dragged over it, the two change sides.
+        ws.tidyPairs()
         changed()
+        return to
     }
 
     /// Moves a tab to the end of another workspace. If it was the one on screen, the view follows. A workspace left empty disappears.
     func move(_ tab: Tab, to target: Workspace) {
         guard let ws = workspace(of: tab), ws !== target, workspaces.contains(where: { $0 === target }), let i = ws.tabs.firstIndex(where: { $0 === tab }) else { return }
-        let follow = ws === selected && ws.selectedTab === tab
+        let follow = ws === selected && ws.selectedTab === tab, partner = ws.partner(of: tab)
         ws.tabs.remove(at: i)
-        if ws.selectedTabID == tab.id { ws.selectedTabID = ws.tabs[safe: min(i, ws.tabs.count - 1)]?.id }
+        if ws.selectedTabID == tab.id { ws.selectedTabID = (partner ?? ws.tabs[safe: min(i, ws.tabs.count - 1)])?.id }
         target.tabs.append(tab)
+        ws.tidyPairs()
         if ws.tabs.isEmpty { workspaces.removeAll { $0 === ws } }
         if follow { select(tab) } else { changed() }
         onTabMoved?()
+    }
+
+    // MARK: Side by side
+
+    enum Side { case left, right }
+
+    /// Shows `tab` beside `shown`, on that side. Both are in this workspace; each leaves the pair it was in.
+    func pair(_ tab: Tab, beside shown: Tab, on side: Side, select: Bool = true) {
+        guard tab !== shown, let ws = workspace(of: shown), ws === workspace(of: tab) else { return }
+        ws.pairs.removeAll { p in [tab.id, shown.id].contains(p.left) || [tab.id, shown.id].contains(p.right) }
+        ws.tabs.removeAll { $0 === tab }
+        guard let i = ws.tabs.firstIndex(where: { $0 === shown }) else { return }
+        ws.tabs.insert(tab, at: side == .right ? i + 1 : i)
+        ws.pairs.append(side == .right ? Workspace.Pair(left: shown.id, right: tab.id) : Workspace.Pair(left: tab.id, right: shown.id))
+        ws.tidyPairs()
+        if select { self.select(tab) } else { changed() }
+    }
+
+    /// Goes to the left or right one of the pair on screen.
+    func selectSide(_ side: Side) -> Bool {
+        guard let ws = selected, let shown = ws.selectedTab, let p = ws.pair(of: shown), let to = tab(side == .left ? p.left : p.right) else { return false }
+        select(to)
+        return true
+    }
+
+    /// A new tab beside the selected one, in the same folder. Only two side by side.
+    @discardableResult
+    func split(cwd: String? = nil, name: String? = nil, input: String? = nil) -> Tab? {
+        guard let ws = selected, let shown = ws.selectedTab, ws.partner(of: shown) == nil else { return nil }
+        let tab = newTab(in: ws, cwd: cwd ?? shown.cwd, name: name, input: input, select: false)
+        pair(tab, beside: shown, on: .right)
+        return tab
+    }
+
+    func separate(_ tab: Tab) {
+        guard let ws = workspace(of: tab), ws.pair(of: tab) != nil else { return }
+        ws.pairs.removeAll { $0.left == tab.id || $0.right == tab.id }
+        changed()
+    }
+
+    func setRatio(_ ws: Workspace, of tab: Tab, _ ratio: Double) {
+        guard let i = ws.pairs.firstIndex(where: { $0.left == tab.id || $0.right == tab.id }), ws.pairs[i].ratio != ratio else { return }
+        ws.pairs[i].ratio = ratio
+        app.saveSoon()
+    }
+
+    /// A click in the other half makes that tab the selected one. Nothing else moves.
+    func focus(_ tab: Tab) {
+        guard let ws = workspace(of: tab), ws.selectedTabID != tab.id, let shown = ws.selectedTab, ws.partner(of: shown) === tab else { return }
+        ws.selectedTabID = tab.id
+        changed()
     }
 
     func setLabel(_ ws: Workspace, _ label: Label?) { ws.label = label; changed() }
@@ -162,10 +225,13 @@ final class Store {
         var saved = closing(ws)
         saved.tabs = [saved.tabs[i]]
         app.remember(ClosedItem(workspace: saved, workspaceIndex: wi, tabIndex: i, windowID: id))
+        let partner = ws.partner(of: tab)
         ws.tabs.remove(at: i)
+        ws.tidyPairs()
         onTabRemoved?(tab)
         if ws.selectedTabID == tab.id {
-            ws.selectedTabID = ws.tabs[min(i, ws.tabs.count - 1)].id
+            // The other half takes the whole place.
+            ws.selectedTabID = (partner ?? ws.tabs[min(i, ws.tabs.count - 1)]).id
             if ws === selected { onSelect?() }
         }
         changed()
@@ -205,7 +271,7 @@ final class Store {
 
     func putBack(_ s: SavedTab, in ws: Workspace, at i: Int) {
         let tab = restore(s)
-        ws.tabs.insert(tab, at: min(i, ws.tabs.count))
+        ws.tabs.insert(tab, at: ws.insertionIndex(i))
         select(tab)
     }
 
@@ -225,12 +291,16 @@ final class Store {
     private func snapshot(_ ws: Workspace) -> SavedWorkspace {
         SavedWorkspace(id: ws.id, ref: ws.ref, customName: ws.customName,
                        tabs: ws.tabs.map { SavedTab(id: $0.id, customName: $0.customName, title: $0.title, cwd: $0.cwd, unread: $0.unread, session: $0.session) },
-                       selectedTabID: ws.selectedTabID, notes: ws.notes.isEmpty ? nil : ws.notes, label: ws.label?.rawValue)
+                       selectedTabID: ws.selectedTabID, notes: ws.notes.isEmpty ? nil : ws.notes, label: ws.label?.rawValue, pairs: ws.pairs.isEmpty ? nil : ws.pairs)
     }
 
     private func restore(_ s: SavedWorkspace) -> Workspace {
         let ws = Workspace(id: app.workspace(s.id) == nil && workspace(s.id) == nil ? s.id : UUID(), ref: s.ref, customName: s.customName)
         ws.tabs = s.tabs.map(restore)
+        // A tab may get a new id when its old one is taken.
+        let ids = Dictionary(zip(s.tabs.map(\.id), ws.tabs.map(\.id)), uniquingKeysWith: { a, _ in a })
+        ws.pairs = (s.pairs ?? []).compactMap { p in ids[p.left].flatMap { l in ids[p.right].map { Workspace.Pair(left: l, right: $0, ratio: min(max(p.ratio, 0.15), 0.85)) } } }
+        ws.tidyPairs()
         ws.selectedTabID = ws.tabs.first { $0.id == s.selectedTabID }?.id ?? ws.tabs.first?.id
         ws.notes = s.notes ?? [:]
         ws.label = s.label.flatMap(Label.init)

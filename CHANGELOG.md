@@ -2,6 +2,15 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.5
+
+- Two tabs side by side: ⌘D opens one beside the current tab, or drop a tab on the left or right half of the terminal. Drag the line between them to share the width, ⌘⌥← and ⌘⌥→ to move between them, ⌘⇧D to unsplit. They stay together after a restart
+- `pipden new-tab --beside right` opens a tab beside the current one from a script, for example `--command k9s`
+- Prompts that fill the whole line, such as Powerlevel10k, no longer pile up broken copies when a terminal gets narrower or wider
+- The terminal engine is now the latest Ghostty itself instead of a fork, and is checked against new Ghostty every week
+- `pipden version` prints the installed version, also while the app is closed
+- About shows only the link to the project
+
 ## 0.1.4
 
 - ⌘-click on a picture in the terminal, such as a thumbnail in Claude Code, opens it in your image app (with ⌥, in Finder)

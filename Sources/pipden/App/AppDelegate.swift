@@ -144,7 +144,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ActionItem(L("New Window"), key: "n", mods: [.command, .shift]) { [unowned self] in state.openWindow(cwd: store.selected?.selectedTab?.cwd) },
             ActionItem(L("New Workspace"), key: "n") { [unowned self] in store.newWorkspace(cwd: store.selected?.selectedTab?.cwd) },
             ActionItem(L("New Tab"), key: "t") { [unowned self] in if let ws = store.selected { store.newTab(in: ws) } },
-            ActionItem(L("Reopen Closed"), key: "t", mods: [.command, .shift]) { [unowned self] in if !state.reopen() { NSSound.beep() } }, nil,
+            ActionItem(L("Reopen Closed"), key: "t", mods: [.command, .shift]) { [unowned self] in if !state.reopen() { NSSound.beep() } },
+            ActionItem(L("Split Right"), key: "d") { [unowned self] in if store.split() == nil { NSSound.beep() } },
+            ActionItem(L("Unsplit"), key: "d", mods: [.command, .shift]) { [unowned self] in if let t = store.selected?.selectedTab, store.selected?.partner(of: t) != nil { store.separate(t) } else { NSSound.beep() } }, nil,
             ActionItem(L("Close Tab"), key: "w") { [unowned self] in if !settings.closeIfKey(), let t = store.selected?.selectedTab { main.askClose(t) } },
             ActionItem(L("Close Workspace"), key: "w", mods: [.command, .shift]) { [unowned self] in if !settings.closeIfKey(), let ws = store.selected { main.askClose(ws) } },
         ]))
@@ -167,6 +169,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ActionItem(L("Next Workspace"), key: "]", mods: [.command, .control]) { [unowned self] in store.stepWorkspace(1) },
             ActionItem(L("Previous Workspace"), key: "[", mods: [.command, .control]) { [unowned self] in store.stepWorkspace(-1) },
             ActionItem(L("Go to Unread Tab"), key: "u", mods: [.command, .shift]) { [unowned self] in windows.showUnread() },
+            ActionItem(L("Left Side"), key: "\u{F702}", mods: [.command, .option]) { [unowned self] in if !store.selectSide(.left) { NSSound.beep() } },
+            ActionItem(L("Right Side"), key: "\u{F703}", mods: [.command, .option]) { [unowned self] in if !store.selectSide(.right) { NSSound.beep() } },
             ActionItem(L("Rename Workspace"), key: "r", mods: [.command, .shift]) { [unowned self] in if let ws = store.selected { main.sidebar.rename(ws) } }, nil,
         ]
         for n in 1...9 { go.append(ActionItem(L("Workspace \(n)"), key: "\(n)") { [unowned self] in store.selectWorkspace(number: n) }) }
