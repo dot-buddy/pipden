@@ -283,14 +283,14 @@ final class Store {
 
     // MARK: Saving and restoring
 
-    /// With closing, in the form used for reopening (see `closing`).
-    func snapshot(closing: Bool = false) -> SavedWindow {
-        SavedWindow(id: id, workspaces: workspaces.map { closing ? self.closing($0) : snapshot($0) }, selectedID: selectedID, sidebarWidth: sidebarWidth, sidebarHidden: sidebarHidden, frame: frame)
+    /// With closing, in the form used for reopening (see `closing`). `quitting`: also the commands that start again (`Tab.again`), read while they still run.
+    func snapshot(closing: Bool = false, quitting: Bool = false) -> SavedWindow {
+        SavedWindow(id: id, workspaces: workspaces.map { closing ? self.closing($0) : snapshot($0, quitting: quitting) }, selectedID: selectedID, sidebarWidth: sidebarWidth, sidebarHidden: sidebarHidden, frame: frame)
     }
 
-    private func snapshot(_ ws: Workspace) -> SavedWorkspace {
+    private func snapshot(_ ws: Workspace, quitting: Bool = false) -> SavedWorkspace {
         SavedWorkspace(id: ws.id, ref: ws.ref, customName: ws.customName,
-                       tabs: ws.tabs.map { SavedTab(id: $0.id, customName: $0.customName, title: $0.title, cwd: $0.cwd, unread: $0.unread, session: $0.session) },
+                       tabs: ws.tabs.map { SavedTab(id: $0.id, customName: $0.customName, title: $0.title, cwd: $0.cwd, unread: $0.unread, session: $0.session, again: quitting ? $0.again : nil) },
                        selectedTabID: ws.selectedTabID, notes: ws.notes.isEmpty ? nil : ws.notes, label: ws.label?.rawValue, pairs: ws.pairs.isEmpty ? nil : ws.pairs)
     }
 
@@ -319,6 +319,8 @@ final class Store {
                 tab.startInput = cmd
             }
         }
+        // Only when the app starts: a tab closed and reopened by hand was closed to stop what ran there.
+        if tab.startInput == nil, app.launching, let again = s.again { tab.startInput = again }
         return tab
     }
 }

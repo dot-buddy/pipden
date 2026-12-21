@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lets the app update itself from a stand-in for GitHub: refuses a bad signature, waits for running programs, swaps, goes back from a version that does not work.
+"""Lets the app update itself from a stand-in for GitHub: refuses a bad signature, waits for running programs but not for caffeinate, which starts again, swaps, goes back from a version that does not work.
 
   python3 -I tests/update.py dist/pipden.app
 """
@@ -89,7 +89,11 @@ with App(sys.argv[1]) as app:
     app("new-workspace", "--name", "script", "--command", f"'{app.home}/deploy.sh'")
     app("new-workspace", "--name", "job", "--command", "sleep 600 &")
     app("new-workspace", "--name", "chat", "--command", app.fake_claude(app.home + "/claude", "idle"))
+    app("new-workspace", "--name", "awake", "--command", "caffeinate -i -t 600")
+    app("new-workspace", "--name", "left over", "--command", "(caffeinate -i -t 120 &)")   # like one a Claude leaves behind: not started at the prompt
+    again = lambda: app.debug("programs").get("again") or []
     check("programs at work are seen", app.until(lambda: "deploy.sh" in programs() and "sleep" in programs() and "<idle>" in app("tree")), (programs(), app("tree")))
+    check("caffeinate started at the prompt is a program that comes back, one left behind is nothing", app.until(lambda: programs().count("'caffeinate'") == 1 and again() == ["caffeinate -i -t 600"]), (programs(), again()))
     app.debug("resume", on=False)
     before = app.pids()
     app.debug("update", auto=True, check=True, asked=False)
@@ -105,6 +109,7 @@ with App(sys.argv[1]) as app:
     check("the new version runs with the old tabs", now().get("current") == "0.0.2" and "keep me" in app("list"), (now(), app("list")))
     chat = lambda: app.screen("--workspace", ref("chat")).replace("\n", "")
     check("a conversation comes back, whatever the setting says", app.until(lambda: "claude was called" in chat() and SESSION in chat()), chat())
+    check("caffeinate did not hold the update back, and runs again", app.until(lambda: again() == ["caffeinate -i -t 600"]), (programs(), again()))
 
     for version, program, what in [("0.0.3", "int main(void) { return 1; }", "does not start"), ("0.0.4", "#include <unistd.h>\nint main(void) { for (;;) pause(); }", "starts but does not answer")]:
         if os.path.exists(app.state + "/update-failed"):

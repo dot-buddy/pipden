@@ -152,8 +152,8 @@ final class AppState {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
-    private func saveNow() {
-        let all = stores.map { $0.snapshot() }
+    private func saveNow(quitting: Bool = false) {
+        let all = stores.map { $0.snapshot(quitting: quitting) }
         guard let first = all.first, !first.workspaces.isEmpty else { return }
         // The first window goes where older versions keep theirs, so going back to one still works.
         Files.save(SavedState(workspaces: first.workspaces, selectedID: first.selectedID, closed: closed, nextRef: lastRef + 1,
@@ -167,7 +167,7 @@ final class AppState {
     func prepareToQuit() {
         guard !quitting else { return }
         saveWork?.cancel()
-        saveNow()
+        saveNow(quitting: true)
         heartbeat()
         quitting = true
     }

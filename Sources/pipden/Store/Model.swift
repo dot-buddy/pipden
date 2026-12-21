@@ -70,8 +70,20 @@ final class Tab {
         return view?.foreground != nil
     }
 
-    /// Programs that end with this tab and do not come back, background jobs included.
+    /// Programs that end with this tab, background jobs included.
     var programs: [String] { view?.tty.map { Processes.all(on: $0, claude: claude?.pid) } ?? [] }
+
+    /// The command in front, typed again when the app reopens because ending it loses nothing (`Processes.again`), such as caffeinate.
+    var again: String? { claude == nil ? view?.foregroundGroup.flatMap(Processes.again) : nil }
+
+    /// What quitting the app ends for good: the programs, without the one that comes back.
+    var stopping: [String] {
+        guard let tty = view?.tty else { return [] }
+        return Processes.all(on: tty, claude: claude?.pid, except: again == nil ? nil : view?.foregroundGroup)
+    }
+
+    /// Nothing is lost if the app restarts now: no Claude reply or program is cut off, unless it comes back.
+    var canRestart: Bool { (!isBusy || again != nil) && subagents == 0 && shells == 0 && claude?.shells != true && stopping.isEmpty }
 }
 
 @MainActor
@@ -153,6 +165,8 @@ struct SavedTab: Codable {
     var cwd: String
     var unread: Bool
     var session: SavedSession?
+    /// The command to type again when the app reopens (`Tab.again`). Saved only on quitting.
+    var again: String?
 }
 
 struct SavedWorkspace: Codable {

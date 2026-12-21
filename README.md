@@ -102,7 +102,7 @@ It works only in pipden's own tabs. To use it from other terminals, tmux or back
 
 ## Good to know
 
-- A reply that Claude is in the middle of, and programs running in a shell, end when pipden quits. The conversation comes back, the program does not.
+- A reply that Claude is in the middle of, and programs running in a shell, end when pipden quits. The conversation comes back, the program does not, except `caffeinate` and `pmset noidle`: they start again in their tab. To add your own, such as `tail -f` or `npm run dev`, write the start of the command line in `~/.config/pipden/restart`, one per line.
 - Two tabs side by side is as far as splitting goes: no top and bottom, no third.
 - The screen is in English. Input methods such as Korean and Japanese work in the terminal.
 
