@@ -12,7 +12,7 @@ Claude Code 세션을 여러 개 켜 두고 쓰는 macOS 터미널이다. 무엇
 
 ## 엔진
 - libghostty 를 직접 빌드한다(`scripts/engine.sh`). 커밋은 88c3325dc9698d887da7e07ee0f9b79c53020be2 이고, 공식 Ghostty 가 아니라 cmux 팀 포크(manaflow-ai/ghostty)의 것이다. 포크 전용 API 는 헤더에 `cmux fork` 주석이 있다.
-- 우리가 엔진에서 고친 것은 `patches/link-korean.patch` 하나다. 링크 밑줄이 확장자나 폴더의 `/` 뒤에 붙은 한글 조사에서 끊기게 하고, 공백 뒤의 한글은 `/`나 확장자로 이어질 때만(`/새 폴더/a`) 경로로 본다.
+- 우리가 엔진에서 고친 것은 둘이다. `patches/picture-under-mouse.patch` 는 마우스 아래 kitty 그림(Claude Code 썸네일)을 꺼내는 C 함수를 더한다. ⌘-클릭하면 앱이 PNG 로 저장(`~/Library/Caches/pipden/Pictures`, 하루 지나면 지움)해 기본 앱으로 연다. `patches/link-korean.patch` 는 링크 밑줄이 확장자나 폴더의 `/` 뒤에 붙은 한글 조사에서 끊기게 하고, 공백 뒤의 한글은 `/`나 확장자로 이어질 때만(`/새 폴더/a`) 경로로 본다.
 - zig 는 0.16 이어야 하고 Metal Toolchain 이 필요하다.
 
 ## 구조

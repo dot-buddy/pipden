@@ -77,8 +77,10 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
     /// The row that would receive a dragged tab.
     private var dropID: UUID?
     private var scroller: Timer?
-    /// The row whose × was clicked once and now shows "Close".
-    private var armed: UUID?
+    /// The row whose × was clicked once and now shows "Close". It goes back to × after a few seconds, or when anything else is clicked or typed.
+    private var armed: UUID? { didSet { if armed != oldValue { watchArmed() } } }
+    private var disarm: (timer: Timer, events: Any, app: NSObjectProtocol)?
+    static var armedFor: TimeInterval = 4
     var onFocusTerminal: (() -> Void)?
     /// Character chosen in settings.
     var chara: () -> String? = { nil }
@@ -257,6 +259,41 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
         row.alphaValue = lifted?.ws === ws && row !== lifted?.view ? 0 : 1
         row.onClose = { [weak self, weak ws] in if let ws { self?.close(ws) } }
     }
+
+    private func watchArmed() {
+        if let d = disarm {
+            d.timer.invalidate()
+            NSEvent.removeMonitor(d.events)
+            NotificationCenter.default.removeObserver(d.app)
+            disarm = nil
+        }
+        guard armed != nil else { return }
+        let back = { [weak self] in
+            guard let self, armed != nil else { return }
+            armed = nil
+            reload()
+        }
+        let timer = Timer.scheduledTimer(withTimeInterval: Self.armedFor, repeats: false) { _ in MainActor.assumeIsolated(back) }
+        let events = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]) { [weak self] e in
+            MainActor.assumeIsolated {
+                // The second click on "Close" itself closes; anything else puts × back.
+                let v = e.window?.contentView?.superview?.hitTest(e.locationInWindow)
+                if e.type != .leftMouseDown || !(self?.isArmedButton(v) ?? false) { back() }
+            }
+            return e
+        }
+        let app = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated(back) }
+        disarm = (timer, events as Any, app)
+    }
+
+    private func isArmedButton(_ v: NSView?) -> Bool {
+        guard let v, let i = store.workspaces.firstIndex(where: { $0.id == armed }) else { return false }
+        return (table.view(atColumn: 0, row: i, makeIfNecessary: false) as? WorkspaceRow)?.isCloseButton(v) == true
+    }
+
+    /// For tests: the name on the row that shows "Close", and a click on a row's × .
+    var armedName: String { armed.flatMap { store.workspace($0)?.name } ?? "" }
+    func pressClose(_ ws: Workspace) { close(ws) }
 
     private func close(_ ws: Workspace) {
         if armed == ws.id || mustAsk?(ws) != true {
@@ -653,6 +690,7 @@ final class WorkspaceRow: NSView, NSTextFieldDelegate {
     override func mouseEntered(with e: NSEvent) { hover = true }
     override func mouseExited(with e: NSEvent) { hover = false }
     @objc private func close() { onClose?() }
+    func isCloseButton(_ v: NSView) -> Bool { v === closeButton }
 
     // MARK: Renaming
 

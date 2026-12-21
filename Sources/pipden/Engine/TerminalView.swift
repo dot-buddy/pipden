@@ -1,6 +1,8 @@
 // Key, Korean composition and mouse handling are condensed from SurfaceView_AppKit.swift in Ghostty (MIT). See NOTICE.md.
 import AppKit
 import Carbon
+import CryptoKit
+import UniformTypeIdentifiers
 import GhosttyKit
 
 /// One terminal. The engine draws straight into this view's layer.
@@ -428,6 +430,7 @@ final class TerminalView: NSView, NSMenuItemValidation {
 
     /// Web addresses open in the default browser, file paths in the default app, or in Finder with ⌥. Relative paths start from the current folder.
     func openLink(_ raw: String) {
+        linkOpened = true
         guard let url = Self.linkTarget(raw, base: pwd ?? startDirectory) else { return NSSound.beep() }
         if url.isFileURL {
             inFinder || Self.runs(url) ? Self.reveal(url) : Self.open(url)
@@ -500,6 +503,41 @@ final class TerminalView: NSView, NSMenuItemValidation {
         return url
     }
 
+    // MARK: Pictures
+
+    /// The kitty graphics picture under the mouse, saved as a PNG so other apps can open it. nil if there is none.
+    func pictureFile() -> URL? {
+        guard let surface else { return nil }
+        var img = ghostty_image_s()
+        guard ghostty_surface_image_at_mouse(surface, &img) else { return nil }
+        defer { ghostty_surface_free_image(surface, &img) }
+        guard let p = img.data else { return nil }
+        return Self.savePNG(Data(bytes: p, count: Int(img.len)), width: Int(img.width), height: Int(img.height), channels: Int(img.channels))
+    }
+
+    /// Pictures stay for a day in the app's cache folder. The same picture keeps its name.
+    static func savePNG(_ data: Data, width: Int, height: Int, channels: Int) -> URL? {
+        guard (1...4).contains(channels), width > 0, height > 0, data.count == width * height * channels,
+              let space = channels <= 2 ? CGColorSpaceCreateDeviceGray() : CGColorSpace(name: CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: data as CFData),
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8 * channels, bytesPerRow: width * channels, space: space,
+                                  bitmapInfo: CGBitmapInfo(rawValue: (channels % 2 == 0 ? CGImageAlphaInfo.last : .none).rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
+        let fm = FileManager.default
+        let folder = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("pipden/Pictures", isDirectory: true)
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        for old in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        where ((try? old.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) < Date(timeIntervalSinceNow: -86400) {
+            try? fm.removeItem(at: old)
+        }
+        let name = SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let url = folder.appendingPathComponent("picture-\(name).png")
+        if fm.fileExists(atPath: url.path) { return url }
+        guard let out = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(out, image, nil)
+        return CGImageDestinationFinalize(out) ? url : nil
+    }
+
     @objc private func showInFinder(_ item: NSMenuItem) { (item.representedObject as? URL).map(Self.reveal) }
 
     // MARK: Mouse
@@ -551,9 +589,17 @@ final class TerminalView: NSView, NSMenuItemValidation {
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self)
         move(e)
+        (pressedAt, linkOpened) = (e.locationInWindow, false)
         button(e, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
     }
-    override func mouseUp(with e: NSEvent) { button(e, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT) }
+    override func mouseUp(with e: NSEvent) {
+        button(e, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT)
+        // ⌘-click on a picture (Claude Code's thumbnails) opens it in the default app, or in Finder with ⌥. A drag is a selection.
+        guard e.modifierFlags.contains(.command), !linkOpened, let p = pressedAt, hypot(p.x - e.locationInWindow.x, p.y - e.locationInWindow.y) < 4,
+              let file = pictureFile() else { return }
+        inFinder ? Self.reveal(file) : Self.open(file)
+    }
+    private var pressedAt: NSPoint?, linkOpened = false
     override func rightMouseDown(with e: NSEvent) {
         if !button(e, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT) { super.rightMouseDown(with: e) }
     }

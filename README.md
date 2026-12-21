@@ -74,7 +74,7 @@ macOS treats programs in a tab as pipden. The first time one of them wants your 
 | ⌘⇧T | Reopen what you closed last |
 | ⌘⇧R | Rename the workspace |
 | ⌘F, ⌘K, ⌘B | Find, clear, sidebar |
-| ⌘-click | Open a link or file. With ⌥ too, show the file in Finder |
+| ⌘-click | Open a link, a file, or a picture (such as Claude Code's thumbnails) in its app. With ⌥ too, show it in Finder |
 
 Drag workspaces to reorder them, and drop a tab on a workspace to move it there. Right-click a workspace for colours.
 

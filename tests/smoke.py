@@ -61,6 +61,37 @@ with App(sys.argv[1]) as app:
     check("several dropped lines are not run without asking", app.until(lambda: app.debug("sheet").get("open")) and "one" not in app.screen(), app.screen())
     app.debug("sheet", text="Cancel")
 
+    # Pictures drawn with kitty graphics (Claude Code's thumbnails): ⌘-click opens a PNG of the picture, ⌥ shows it in Finder.
+    app.write(app.dir + "/pic.py", '''import base64, sys
+px = bytes([255, 0, 0, 255] * 4 + [0, 0, 255, 255] * 4)
+w = sys.stdout.write
+w("\\x1b[2J\\x1b[H")
+w("\\x1b_Ga=T,f=32,s=4,v=2,c=4,r=2,q=2;" + base64.b64encode(px).decode() + "\\x1b\\\\")
+w("\\r\\n\\r\\n\\r\\n\\r\\n")
+w("\\x1b_Ga=t,f=32,s=4,v=2,i=42,q=2;" + base64.b64encode(px[::-1]).decode() + "\\x1b\\\\")
+w("\\x1b_Ga=p,U=1,i=42,c=2,r=1,q=2\\x1b\\\\")
+w("\\x1b[38;5;42m" + "\\U0010EEEE\\u0305" * 2 + "\\x1b[39m\\r\\npictures shown\\r\\n")
+sys.stdout.flush()
+sys.stdin.readline()
+''')
+    app("send", "--", f"'{sys.executable}' {app.dir}/pic.py\\n")
+    app.until(lambda: "pictures shown" in app.screen())
+    def png(path):
+        with open(path, "rb") as f:
+            head = f.read(24)
+        return head[:8] == b"\x89PNG\r\n\x1a\n" and int.from_bytes(head[16:20], "big") == 4 and int.from_bytes(head[20:24], "big") == 2
+    got = app.debug("linkClick", at=[6, 6])
+    placed = got.get("opened", [""])[0]
+    check("a placed picture opens as a PNG", placed.endswith(".png") and png(placed), got)
+    shown = [app.debug("linkClick", at=[6, y]).get("opened", []) for y in range(40, 140, 5)]
+    other = next((o[0] for o in shown if o and o[0] != placed), "")
+    check("a picture drawn with placeholders opens too", other.endswith(".png") and png(other), shown)
+    got = app.debug("linkClick", at=[6, 6], option=True)
+    check("with ⌥ the picture is shown in Finder", got.get("revealed") == [placed] and not got.get("opened"), got)
+    got = app.debug("linkClick", at=[300, 6])
+    check("next to it nothing opens", not got.get("opened") and not got.get("revealed"), got)
+    app("send", "--", "\\n")
+
     # A full-screen program that is killed leaves mouse reports, key codes and its page behind. The mouse must not type into the shell then.
     app.write(app.dir + "/tui.py", '''import os, signal, sys, termios, tty, select
 tty.setcbreak(0)
@@ -133,4 +164,17 @@ os.kill(os.getpid(), signal.SIGKILL)
     app("new-workspace", "--name", "newest", "--focus", "true")
     time.sleep(1)
     check("the list shows a new workspace at its end", "* " in app("list").split("newest")[0].splitlines()[-1] and app.debug("info").get("listed"), app("list"))
+
+    # × asks once by turning into "Close". It goes back after a few seconds, or when something else is clicked.
+    app("new-workspace", "--name", "busy x", "--command", "sleep 600")
+    app.until(lambda: "sleep 600" in str(app.debug("programs").get("list")))
+    arm = lambda **k: app.debug("arm", text="busy x", **k).get("armed")
+    check("× turns into Close", arm(press=True, seconds=2) == "busy x")
+    check("and back after a while", app.until(lambda: arm() == "", 5))
+    check("× turns into Close again", arm(press=True, seconds=60) == "busy x")
+    arm(click=[450, 150])
+    check("a click elsewhere puts × back", app.until(lambda: arm() == "", 3))
+    arm(press=True)
+    arm(press=True)
+    check("Close, clicked, closes", app.until(lambda: "busy x" not in app.debug("arm").get("names", ["busy x"]), 3), app("list"))
 check.end()

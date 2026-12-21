@@ -201,6 +201,18 @@ enum Debug {
             }
             return ["opened": opened, "revealed": revealed]
         case "pointing": return ["text": pane.pointing ?? ""]
+        case "arm":
+            // A workspace's × : "press" clicks it, "click" clicks elsewhere in the window (top-left based), "key" types a letter. Returns the row that shows "Close".
+            let side = app.main.sidebar
+            if r["press"] as? Bool == true, let ws = app.store.workspaces.first(where: { $0.name == text }) { side.pressClose(ws) }
+            if let s = r["seconds"] as? Double { Sidebar.armedFor = s }
+            if let p = r["click"] as? [Double] {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    NSEvent.mouseEvent(with: type, location: NSPoint(x: p[0], y: window.contentView!.bounds.height - p[1]), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map { NSApp.postEvent($0, atStart: false) }
+                }
+            }
+            return ["armed": side.armedName, "names": app.store.workspaces.map(\.name)]
         case "shortcut":   // what a key does on some keyboard: the letter printed on it ("" if not Latin) and its position
             var mods: NSEvent.ModifierFlags = []
             for (n, m) in [("cmd", NSEvent.ModifierFlags.command), ("shift", .shift), ("ctrl", .control)] where text.contains(n) { mods.insert(m) }
