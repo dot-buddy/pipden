@@ -6,8 +6,7 @@ enum About {
     static let home = URL(string: Release.repo)!
 
     static func show() {
-        let text = NSMutableAttributedString(string: L("A terminal for running many Claude Code sessions.") + "\n", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
-        text.append(NSAttributedString(string: home.absoluteString, attributes: [.font: NSFont.systemFont(ofSize: 11), .link: home]))
+        let text = NSMutableAttributedString(string: home.absoluteString, attributes: [.font: NSFont.systemFont(ofSize: 11), .link: home])
         let center = NSMutableParagraphStyle()
         center.alignment = .center
         text.addAttribute(.paragraphStyle, value: center, range: NSRange(location: 0, length: text.length))

@@ -27,7 +27,7 @@ def sheet(name):
 
 T = {
 "en": dict(
-  title="pipden: a small, fast macOS terminal that shows which tab needs you", home="https://dot-buddy.github.io/", readme=REPO + "#readme", other="ko/", other_label="한국어", p="",
+  title="pipden: a small, fast macOS terminal that brings your tabs back and shows which one needs you", home="https://dot-buddy.github.io/", readme=REPO + "#readme", other="ko/", other_label="한국어", p="",
   h="Twenty tabs open,<br>one of them waiting for you.<br>See which.",
   desc="A small, fast macOS terminal for people who have many things going at once. Quit it or restart the Mac, and your windows and tabs come back. With Claude Code, it also shows which session needs you.",
   copy="Copy", copied="Copied", cmdlabel="Install command",
@@ -45,7 +45,7 @@ T = {
   bud_h="Dot Buddy drops by", bud_p="Dot Buddy is the pet that walks on your windows and tells you when an agent is done. If you use both, it sometimes visits Pip in the sidebar.", bud_a="Meet Dot Buddy",
   foot="pipden is an independent project. It is not made or endorsed by Anthropic or the Ghostty project.", lic="MIT License", issues="Report a problem"),
 "ko": dict(
-  title="pipden: 나를 기다리는 탭을 알려 주는 작고 빠른 macOS 터미널", home="https://dot-buddy.github.io/ko/", readme=REPO + "/blob/main/README.ko.md", other="../", other_label="English", p="../",
+  title="pipden: 탭을 그대로 돌려주고 나를 기다리는 탭을 알려 주는 작고 빠른 macOS 터미널", home="https://dot-buddy.github.io/ko/", readme=REPO + "/blob/main/README.ko.md", other="../", other_label="English", p="../",
   h="탭은 스무 개,<br>나를 기다리는 탭은 하나.<br>한눈에 찾아요.",
   desc="한꺼번에 여러 일을 벌여 두는 사람을 위한 작고 빠른 macOS 터미널이에요. 앱을 끄거나 맥을 재부팅해도 창과 탭이 그대로 돌아와요. Claude Code를 쓰면 어느 세션이 나를 기다리는지도 보여 줘요.",
   copy="복사", copied="복사했어요", cmdlabel="설치 명령",

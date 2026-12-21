@@ -4,7 +4,7 @@ Thanks for helping. Please read the first section before you start on a feature.
 
 ## What pipden is for
 
-pipden is a terminal for people who keep many Claude Code sessions open. It shows which one needs you, gets you there, and brings everything back after a restart. It stays small on purpose.
+pipden is a small, fast terminal for people who have many things going at once. It shows which tab needs you, gets you there, and brings everything back after a restart. Claude Code sessions get the most from it: their state, their questions, their conversations after a restart. It stays small on purpose.
 
 Welcome:
 
