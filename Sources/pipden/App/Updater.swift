@@ -70,7 +70,7 @@ final class Updater {
 
     /// Nothing is lost by restarting now. Text typed at a shell prompt would be, hence the wait for nobody at the keyboard.
     private var isCalm: Bool {
-        state.allTabs.allSatisfy { !$0.isBusy && $0.subagents == 0 && $0.shells == 0 && $0.claude?.shells != true && $0.programs.isEmpty } && state.workspaces.allSatisfy { $0.subagents == 0 && $0.shells == 0 }
+        state.allTabs.allSatisfy(\.canRestart) && state.workspaces.allSatisfy { $0.subagents == 0 && $0.shells == 0 }
             && NSApp.modalWindow == nil && NSApp.windows.allSatisfy { $0.attachedSheet == nil }
             && (Env.isTest || CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) >= quiet)
     }

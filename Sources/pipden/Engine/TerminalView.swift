@@ -118,10 +118,13 @@ final class TerminalView: NSView, NSMenuItemValidation {
     }
 
     /// Name of the program in the foreground, nil if it is the shell at its prompt.
-    var foreground: String? {
+    var foreground: String? { foregroundGroup.flatMap(Processes.work) }
+
+    /// The process group in front: the shell at its prompt, or the command line it runs.
+    var foregroundGroup: pid_t? {
         guard let surface else { return nil }
         let pid = ghostty_surface_foreground_pid(surface)
-        return pid > 0 ? Processes.work(pid_t(pid)) : nil
+        return pid > 0 ? pid_t(pid) : nil
     }
 
     private var tidied = Date.distantPast

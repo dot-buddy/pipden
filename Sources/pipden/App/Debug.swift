@@ -305,7 +305,7 @@ enum Debug {
         case "windows": return ["list": NSApp.windows.filter(\.isVisible).map { ["\(type(of: $0))", $0.title, $0.windowNumber] as [Any] }]
         case "outside": app.state.allowOutside = r["on"] as? Bool ?? true
         case "resume": app.state.resumeClaude = r["on"] as? Bool ?? true
-        case "programs": return ["list": app.state.allTabs.map { [$0.name, $0.isBusy ? "busy" : ""] + $0.programs }]
+        case "programs": return ["list": app.state.allTabs.map { [$0.name, $0.isBusy ? "busy" : ""] + $0.programs }, "again": app.state.allTabs.compactMap(\.again)]
         case "update":
             let u = app.updater
             if let on = r["auto"] as? Bool { app.state.autoUpdate = on }

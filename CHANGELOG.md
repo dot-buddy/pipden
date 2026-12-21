@@ -10,6 +10,8 @@ What a user will notice, newest first. The section of a version becomes its rele
 - The terminal engine is now the latest Ghostty itself instead of a fork, and is checked against new Ghostty every week
 - `pipden version` prints the installed version, also while the app is closed
 - About shows only the link to the project
+- A tab running `caffeinate` (or `pmset noidle`) no longer loses it when pipden updates itself or quits: the command starts again in that tab. List more commands like this in `~/.config/pipden/restart`, such as `tail -f`
+- `caffeinate` started at the prompt counts as a running program, so closing its tab asks first. The ones Claude starts for itself still do not
 
 ## 0.1.4
 

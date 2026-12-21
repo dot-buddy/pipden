@@ -83,10 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// What quitting interrupts. Programs in shells (recordings and so on) do not come back, so name them.
     private func quitNote() -> String {
         let busy = state.allTabs.filter { $0.claude?.phase == .running }.count
-        let others = state.allTabs.flatMap(\.programs)
+        let others = state.allTabs.flatMap(\.stopping), again = state.allTabs.compactMap(\.again)
         var lines: [String] = []
         if busy > 0 { lines.append(L("Claude sessions working: \(busy). Their current replies will be cut off.")) }
         if !others.isEmpty { lines.append(L("These programs will stop: \(others.joined(separator: ", "))")) }
+        if !again.isEmpty { lines.append(L("These start again when you reopen pipden: \(again.joined(separator: ", "))")) }
         lines.append(L("Tabs and Claude conversations come back when you reopen pipden."))
         return lines.joined(separator: "\n")
     }
