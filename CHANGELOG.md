@@ -2,6 +2,11 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.4
+
+- ⌘-click on a picture in the terminal, such as a thumbnail in Claude Code, opens it in your image app (with ⌥, in Finder)
+- The "Close" that × turns into goes back to × after 4 seconds, or when you click or type anywhere else
+
 ## 0.1.3
 
 - ⌘⌥-click shows a file or folder in Finder, and so does "Show in Finder" in the right-click menu
