@@ -1,0 +1,44 @@
+name: Retry when no Mac was free
+
+# GitHub sometimes has no free Mac: the job waits 15 minutes and is cancelled before its first step. This starts such a run
+# again, up to three times. A run where any job failed for another reason is left alone. By hand: give the run's id.
+# Release is safe to start again: a job that never got a Mac ran no step, and signing still waits for approval.
+on:
+  workflow_run:
+    workflows: [CI, "CodeQL (Swift)", Release, Engine update]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Run id
+        required: true
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start it again if a missing Mac is the only reason
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
+        run: |
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          if [ -z "$jobs" ]; then echo "no failed job"; exit 0; fi
+          for id in $jobs; do
+            notes=$(gh api "repos/$GH_REPO/check-runs/$id/annotations" --jq '.[].message')
+            case "$notes" in
+              *"not acquired by Runner"*) ;;
+              *) echo "job $id stopped for another reason, leaving the run alone"; exit 0 ;;
+            esac
+          done
+          gh run rerun "$RUN" --failed
+          echo "started run $RUN again"
