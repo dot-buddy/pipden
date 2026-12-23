@@ -14,6 +14,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var beat: Timer?
     private var sigterm: DispatchSourceSignal?
 
+    func applicationWillFinishLaunching(_ note: Notification) {
+        // macOS watches the focused text view to offer one-time codes from Mail and
+        // Messages ("Fill code from Mail"). A terminal has no use for that popup.
+        // AppKit reads NSAutoFillHeuristicsEnabled on macOS 27 and
+        // NSAutoFillHeuristicControllerEnabled on macOS 26 (the key Ghostty sets).
+        UserDefaults.standard.register(defaults: [
+            "NSAutoFillHeuristicsEnabled": false,
+            "NSAutoFillHeuristicControllerEnabled": false,
+        ])
+    }
+
     func applicationDidFinishLaunching(_ note: Notification) {
         // Two running copies would overwrite each other's state file.
         if ControlServer.isAlive(Files.socket.path) {
