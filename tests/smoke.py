@@ -105,17 +105,20 @@ sys.stdin.readline()
     # A full-screen program that is killed leaves mouse reports, key codes and its page behind. The mouse must not type into the shell then.
     app.write(app.dir + "/tui.py", '''import os, signal, sys, termios, tty, select
 tty.setcbreak(0)
-sys.stdout.write("\\x1b[?1049h\\x1b[2J\\x1b[?1003h\\x1b[?1006h\\x1b[?1004h\\x1b[>1ufull screen\\r\\n"); sys.stdout.flush()
+sys.stdout.write("\\x1b[?1049h\\x1b[2J\\x1b[?1003h\\x1b[?1006h\\x1b[?1004h\\x1b[>1ufull screen\\r\\n" + sys.argv[1] + "\\r\\n"); sys.stdout.flush()
 got = b""
 while b"q" not in got:
     got += os.read(0, 1000)
     if b"M" in got: sys.stdout.write("mouse seen\\r\\n"); sys.stdout.flush()
 os.kill(os.getpid(), signal.SIGKILL)
 ''')
-    app("send", "--", f"clear; echo before; '{sys.executable}' {app.dir}/tui.py\\n")
+    app("send", "--", f"clear; echo before; '{sys.executable}' {app.dir}/tui.py {app.home}/a.txt\\n")
     app.until(lambda: "full screen" in app.screen())
     app.debug("move")
     check("a full-screen program gets the mouse", app.until(lambda: "mouse seen" in app.screen()), app.screen())
+    # Claude Code takes the mouse too. ⌘ is not in a mouse report, so ⌘-click still opens what is under it.
+    got = next((g for g in (app.debug("linkClick", at=[60, y]) for y in range(4, 60, 6)) if g.get("opened")), {})
+    check("⌘-click opens a path while the program has the mouse", same(got.get("opened", []), [app.home + "/a.txt"]), got)
     app("send", "--", "q")
     check("it is killed", app.until(lambda: "illed" in app.screen() or "KILL" in app.screen()), app.screen())
     app.debug("move")

@@ -2,6 +2,10 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.6
+
+- ⌘-click opens links and file paths in Claude Code and other programs that use the mouse, such as vim and tmux. Before, the click went to the program and nothing opened
+
 ## 0.1.5
 
 - Two tabs side by side: ⌘D opens one beside the current tab, or drop a tab on the left or right half of the terminal. Drag the line between them to share the width, ⌘⌥← and ⌘⌥→ to move between them, ⌘⇧D to unsplit. They stay together after a restart
