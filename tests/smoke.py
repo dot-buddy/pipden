@@ -38,7 +38,11 @@ with App(sys.argv[1]) as app:
     os.mkdir(app.home + "/code-1")
     for text, want in [("code-1/ \uc5d0 \uc788\uc5b4\uc694.", f"file://{app.home}/code-1/"), ("code-1/\uc5d0", f"file://{app.home}/code-1/"), ("code-1/\uc5c6\ub2e4", ""), ("https://example.com/x", "https://example.com/x"), ("a.txt:12", f"file://{app.home}/a.txt"), ("missing.txt", ""),
                        ("https://example.com/3|\uc548\ub0b4", "https://example.com/3"), ("https://example.com/3|the", "https://example.com/3"), ("https://example.com/3?a=1|\uc548\ub0b4", "https://example.com/3?a=1"),
-                       ("https://example.com/css?family=A|B", "https://example.com/css?family=A%7CB")]:
+                       ("https://example.com/css?family=A|B", "https://example.com/css?family=A%7CB"),
+                       ("https://example.com/X-1)\uc640", "https://example.com/X-1"), ("https://example.com/X-1)\uc640,", "https://example.com/X-1"), ("https://example.com/X-1).", "https://example.com/X-1"),
+                       ("https://en.wikipedia.org/wiki/Rust_(game)", "https://en.wikipedia.org/wiki/Rust_(game)"), ("https://en.wikipedia.org/wiki/Rust_(game)\uc774\uc5d0\uc694", "https://en.wikipedia.org/wiki/Rust_(game)"),
+                       ('https://example.com/q"\ub77c\uace0', "https://example.com/q"), ("https://example.com/x\u2026", "https://example.com/x"), ("https://example.com/x\u3002", "https://example.com/x"),
+                       ("https://example.com/x\uc5d0\uc11c\ub294", "https://example.com/x"), ("https://ko.wikipedia.org/wiki/\uc11c\uc6b8", "https://ko.wikipedia.org/wiki/%EC%84%9C%EC%9A%B8")]:
         got = app.debug("link", text=text, base=app.home)
         check(f"link {text}", got.get("url", "?").replace("file:///private", "file://") == want.replace("file:///private", "file://"), got)
 
@@ -65,6 +69,22 @@ with App(sys.argv[1]) as app:
     check("the right-click menu shows it in Finder", same(got.get("revealed", []), [app.home + "/a.txt"]), got)
     got = app.debug("linkClick", at=[60, 400], menu="Show in Finder")
     check("but not where there is no file", got.get("items") == ["Copy", "Paste"], got)
+
+    # Claude Code breaks a long path with a real line break. Both pieces open the whole path, and no piece opens alone.
+    app("send", "--", "clear; tput cols > " + app.dir + "/cols\n")
+    app.until(lambda: os.path.exists(app.dir + "/cols") and open(app.dir + "/cols").read().strip())
+    cols = int(open(app.dir + "/cols").read())
+    deep = app.home + "/long-folder-for-wrapping/inner-folder/file-at-the-end.txt"
+    os.makedirs(os.path.dirname(deep)); app.write(deep, "hi")
+    head, tail = deep[:len(deep) // 2], deep[len(deep) // 2:]
+    app("send", "--", f"clear; printf '\\n\\n%s\\n  %s \\uB05D\\n' '{'a' * (cols - len(head) - 3)} {head}' '{tail}'\n")
+    app.until(lambda: "\ub05d" in app.screen())
+    seen = {}
+    for y in range(12, 80, 6):
+        for x in range(20, 1600, 30):
+            for s in app.debug("linkClick", at=[x, y]).get("opened", []):
+                seen.setdefault(s.replace("/private/", "/"), set()).add(y)
+    check("a path broken over two lines opens whole from either line", list(seen) == [deep.replace("/private/", "/")] and len(seen[list(seen)[0]]) >= 2, seen)
 
     app.debug("board", set="echo one\necho two\n")
     app.debug("drop")

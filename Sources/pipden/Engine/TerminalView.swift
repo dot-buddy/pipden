@@ -449,7 +449,7 @@ final class TerminalView: NSView, NSMenuItemValidation {
     /// Web addresses open in the default browser, file paths in the default app, or in Finder with ⌥. Relative paths start from the current folder.
     func openLink(_ raw: String) {
         linkOpened = true
-        guard let url = Self.linkTarget(raw, base: pwd ?? startDirectory) else { return NSSound.beep() }
+        guard let url = target(raw, rows: clickRows) else { return NSSound.beep() }
         if url.isFileURL {
             inFinder || Self.runs(url) ? Self.reveal(url) : Self.open(url)
         } else if ["http", "https", "mailto"].contains(url.scheme?.lowercased()) {
@@ -475,6 +475,50 @@ final class TerminalView: NSView, NSMenuItemValidation {
                 "com.raphaelamorim.rio", "com.cmuxterm.", "org.python.PythonLauncher", "com.apple.ScriptEditor2", "com.apple.Automator", "com.apple.automator"].contains(where: id.hasPrefix)
     }
 
+    /// What a link found by the engine opens. A path broken over two lines counts whole (see `wrapped`).
+    /// `rows`: the screen, read before the engine got the click. The engine calls `openLink` holding the screen lock, so reading it there would hang.
+    private func target(_ raw: String, rows: [String]?) -> URL? {
+        let base = pwd ?? startDirectory
+        if let surface, let rows {
+            let columns = Int(ghostty_surface_size(surface).columns)
+            if let url = Self.wrapped(raw, rows: rows, columns: columns).lazy.compactMap({ Self.linkTarget($0, base: base) }).first(where: \.isFileURL) { return url }
+        }
+        return Self.linkTarget(raw, base: base)
+    }
+
+    /// Claude Code breaks a long path with a real line break, so the engine finds one piece of it. This gives the piece
+    /// joined with the line it goes on to, or comes from, longest first. Only a line that reaches the right edge is joined.
+    static func wrapped(_ raw: String, rows: [String], columns: Int) -> [String] {
+        guard !raw.isEmpty, raw.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) == nil else { return [] }
+        func width(_ s: Substring) -> Int {
+            s.unicodeScalars.reduce(0) { n, c in
+                let wide = [0x1100...0x115F, 0x2E80...0xA4CF, 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60, 0x1F300...0x1FAFF].contains { $0.contains(Int(c.value)) }
+                return n + (wide ? 2 : 1)
+            }
+        }
+        let lines = rows.map { $0.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) }
+        func full(_ i: Int) -> Bool { width(lines[i][...]) >= columns - 12 }
+        var out: [String] = []
+        for (i, line) in lines.enumerated() {
+            // The piece ends a full line: add words from the start of the next line.
+            if line.hasSuffix(raw), full(i), i + 1 < lines.count {
+                let words = lines[i + 1].trimmingCharacters(in: .whitespaces).split(separator: " ").map(String.init)
+                for n in stride(from: words.count, through: 1, by: -1) {
+                    let more = words.prefix(n).joined(separator: " ")
+                    out += [raw + more, raw + " " + more]
+                }
+            }
+            // The piece starts a line after a full one: add the end of that line, from where a path starts there.
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix(raw), i > 0, full(i - 1) {
+                let prev = lines[i - 1]
+                for at in prev.indices where "/~".contains(prev[at]) && (at == prev.startIndex || " (\"'`".contains(prev[prev.index(before: at)])) {
+                    out += [String(prev[at...]) + raw, String(prev[at...]) + " " + raw]
+                }
+            }
+        }
+        return out
+    }
+
     /// Slack writes links as <address|text>. Claude Code marks "address|te" up to the first space as one link (2.1.350), which is the wrong address. A "|" is not allowed in an address, but some sites use it after the "?".
     static func withoutLabel(_ link: String) -> String {
         link.replacingOccurrences(of: "^([A-Za-z][A-Za-z0-9+.-]*://[^?|]*)\\|.*$", with: "$1", options: .regularExpression)
@@ -483,15 +527,26 @@ final class TerminalView: NSView, NSMenuItemValidation {
 
     /// Decides what to open from the clicked text. "a.swift:12" is a file (not an address like a.swift), and Korean stuck to the end ("a.png이고") is removed. nil if there is no such file.
     static func linkTarget(_ raw: String, base: String) -> URL? {
-        let raw = withoutLabel(raw)
+        var raw = withoutLabel(raw)
         // "https://…" is always an address. A folder named "https:" must not turn it into a file.
         let isAddress = raw.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) != nil
-        let particles = "(으로|에서|까지|부터|이에요|예요|입니다|이고|이며|이라|이나|인데|하고|을|를|이|가|은|는|에|의|로|와|과|도|만)"
+        // Claude Code links everything up to a space or comma: "https://…/q"라고, "https://…/x…". An address cannot hold
+        // these characters (RFC 3986 leaves them out), so the address ends at the first one.
+        if isAddress, let cut = raw.firstIndex(where: { "\"<>`{}\\^…。、，」』）】".contains($0) }) { raw = String(raw[..<cut]) }
+        let particles = "(으로는|에서는|에서도|에는|까지는|부터는|이라고|이라는|라고|라는|처럼|보다|으로|에서|까지|부터|이에요|예요|입니다|이고|이며|이라|이나|인데|하고|을|를|이|가|은|는|에|의|로|와|과|도|만)"
         // Files: cut the Korean at the end one letter at a time until a file is there. A list of endings is never complete ("이고" was missing, 2026-12-16).
         var tries = [raw]
         while let s = tries.last, let c = s.last, "가"..."힣" ~= c || " ,.".contains(c), tries.count < 40 { tries.append(String(s.dropLast())) }
         // Addresses cannot be checked, so only known endings go, and only right after a letter that is not Korean.
-        let trimmed = raw.replacingOccurrences(of: "(?<=[!-~])\(particles)$", with: "", options: .regularExpression)
+        // Claude Code links "(https://…/X-1)와," up to the comma, so a ")" with no "(" in the address goes too.
+        var trimmed = raw
+        while true {
+            var s = trimmed.replacingOccurrences(of: "(?<=[!-~])\(particles)$", with: "", options: .regularExpression)
+                .replacingOccurrences(of: "[.,;:!?'\"]+$", with: "", options: .regularExpression)
+            for (open, close) in [("(", ")"), ("[", "]")] where s.hasSuffix(close) && s.components(separatedBy: close).count > s.components(separatedBy: open).count { s.removeLast() }
+            if s == trimmed { break }
+            trimmed = s
+        }
         // A folder is what is left of "src/ is here" or of "src/" with a particle, but not of a missing file in it.
         func ends(_ s: String) -> Bool { raw.dropFirst(s.count).range(of: "^($| |\(particles)([ ,.]|$))", options: .regularExpression) != nil }
         for s in tries where !isAddress && !s.isEmpty && (!s.hasSuffix("/") || ends(s)) {
@@ -517,7 +572,7 @@ final class TerminalView: NSView, NSMenuItemValidation {
         ghostty_surface_mouse_pos(surface, p.x, bounds.height - p.y, Mods.toGhostty(e.modifierFlags))
         onLink = tell
         let text = found ?? selection()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !text.isEmpty, !text.contains(where: \.isNewline), let url = Self.linkTarget(text, base: pwd ?? startDirectory), url.isFileURL else { return nil }
+        guard !text.isEmpty, !text.contains(where: \.isNewline), let url = found != nil ? target(text, rows: readText().components(separatedBy: "\n")) : Self.linkTarget(text, base: pwd ?? startDirectory), url.isFileURL else { return nil }
         return url
     }
 
@@ -608,16 +663,18 @@ final class TerminalView: NSView, NSMenuItemValidation {
         window?.makeFirstResponder(self)
         move(e)
         (pressedAt, linkOpened) = (e.locationInWindow, false)
+        clickRows = e.modifierFlags.contains(.command) ? readText().components(separatedBy: "\n") : nil
         button(e, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT)
     }
     override func mouseUp(with e: NSEvent) {
+        defer { clickRows = nil }
         button(e, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT)
         // ⌘-click on a picture (Claude Code's thumbnails) opens it in the default app, or in Finder with ⌥. A drag is a selection.
         guard e.modifierFlags.contains(.command), !linkOpened, let p = pressedAt, hypot(p.x - e.locationInWindow.x, p.y - e.locationInWindow.y) < 4,
               let file = pictureFile() else { return }
         inFinder ? Self.reveal(file) : Self.open(file)
     }
-    private var pressedAt: NSPoint?, linkOpened = false
+    private var pressedAt: NSPoint?, linkOpened = false, clickRows: [String]?
     override func rightMouseDown(with e: NSEvent) {
         if !button(e, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT) { super.rightMouseDown(with: e) }
     }
