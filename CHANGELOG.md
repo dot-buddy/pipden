@@ -2,6 +2,10 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.8
+
+- Other apps can bring up a tab: `pipden select-tab --surface ID` or `--tty ttys003` works from outside pipden even while "Let programs outside pipden control it" is off. It only switches to the tab it names; every other command from outside still needs that setting
+
 ## 0.1.7
 
 - Links in Claude Code's answers open the right address when Korean or punctuation follows them, such as `(https://…/A-1)와,`, `"https://…"라고` or `https://…/x…`. Before, the extra characters went into the address
