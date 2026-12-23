@@ -2,6 +2,12 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.7
+
+- Links in Claude Code's answers open the right address when Korean or punctuation follows them, such as `(https://…/A-1)와,`, `"https://…"라고` or `https://…/x…`. Before, the extra characters went into the address
+- A long file path that Claude Code breaks over two lines opens whole with ⌘-click on either line
+- macOS no longer offers "Fill code from Mail" above the terminal
+
 ## 0.1.6
 
 - ⌘-click opens links and file paths in Claude Code and other programs that use the mouse, such as vim and tmux. Before, the click went to the program and nothing opened
