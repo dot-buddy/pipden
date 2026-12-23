@@ -16,7 +16,7 @@ struct Commands {
       new-workspace [--name N] [--cwd D] [--command C] [--focus true]
       new-window [--name N] [--cwd D] [--command C] [--focus true]      open a window
       new-tab [--workspace W] [--name N] [--cwd D] [--command C] [--focus true] [--beside left|right]
-      select-workspace --workspace W      select-tab --surface S
+      select-workspace --workspace W      select-tab --surface S | --tty T
       close-workspace --workspace W       close-surface [--surface S]
       rename-workspace [--workspace W] NAME    rename-tab [--surface S] NAME
       reorder-workspace --workspace W --index N
@@ -74,11 +74,13 @@ struct Commands {
             return ["out": json(Debug.run(d, app)), "code": 0]
         }
         #endif
-        guard inside || state.allowOutside || argv.first == "ping" else {
+        // Choosing a tab is allowed from outside too, so Dot Buddy can show the tab of a session; only a tab named exactly (see select-tab).
+        let limited = !inside && !state.allowOutside
+        guard !limited || ["ping", "select-tab"].contains(argv.first) else {
             return ["err": "this command did not come from a pipden tab. To allow it, turn on \"\(Settings.outside)\" in Settings.", "code": 4]
         }
         do {
-            return ["out": try dispatch(argv, env, req["cwd"] as? String), "code": 0]
+            return ["out": try dispatch(argv, env, req["cwd"] as? String, limited: limited), "code": 0]
         } catch let f as Failure {
             return ["err": f.text, "code": 1]
         } catch {
@@ -86,7 +88,8 @@ struct Commands {
         }
     }
 
-    private func dispatch(_ argv: [String], _ env: [String: String], _ cwd: String?) throws -> String {
+    /// `limited`: from outside pipden while that is not allowed in Settings. Only ping and select-tab get here then.
+    private func dispatch(_ argv: [String], _ env: [String: String], _ cwd: String?, limited: Bool = false) throws -> String {
         guard let cmd = argv.first, !["help", "--help", "-h"].contains(cmd) else { return Self.help }
         var a = Args(Array(argv.dropFirst()))
 
@@ -107,6 +110,14 @@ struct Commands {
             if let s = a.options["surface"] ?? a.options["tab"] { return try find(tab: s) }
             if a.options["workspace"] == nil, let me { return me }
             guard let t = try workspace().selectedTab else { throw Failure("no tab") }
+            return t
+        }
+        /// The tab whose shell runs on this terminal device: "ttys003" or "/dev/ttys003". Programs that ended leave only the shell, which tells no tab id.
+        func tab(tty name: String) throws -> Tab {
+            let path = name.hasPrefix("/dev/") ? name : "/dev/" + name
+            var st = stat()
+            guard !name.contains("/") || name.hasPrefix("/dev/"), stat(path, &st) == 0, st.st_mode & S_IFMT == S_IFCHR,
+                  let t = state.allTabs.first(where: { $0.view?.tty == UInt32(truncatingIfNeeded: st.st_rdev) }) else { throw Failure("no tab on \(name)") }
             return t
         }
         func view() throws -> TerminalView {
@@ -155,7 +166,8 @@ struct Commands {
             show(w)
         case "select-tab", "focus-surface", "focus-panel":
             if a.options["surface"] == nil, let s = a.options["panel"] ?? a.words.first { a.options["surface"] = s }
-            let t = try tab(), w = state.workspace(of: t)!
+            if limited, a.options["surface"] == nil, a.options["tty"] == nil { throw Failure("name the tab with --surface or --tty") }
+            let t = try a.options["tty"].map(tab(tty:)) ?? tab(), w = state.workspace(of: t)!
             owner(w).select(t)
             show(w)
         case "close-workspace":

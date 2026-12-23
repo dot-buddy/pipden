@@ -148,8 +148,25 @@ os.kill(os.getpid(), signal.SIGKILL)
     check("after that the mouse types nothing and the shell's page is back", app.until(lambda: "clean 43" in app.screen(), 5) and not re.search(r"\d+;\d+M|full screen", app.screen()) and "before" in app.screen(), app.screen())
 
     # Only programs started in a tab may control the app, unless the user allows more.
+    # Choosing a tab is allowed from outside (Dot Buddy shows a session's tab), but only a tab named exactly, by id or by its shell's tty.
+    def current():
+        for w in json.loads(app("tree", "--json"))["all"]:
+            if w["selected"]:
+                return next(s["ref"] for p in w["panes"] for s in p["surfaces"] if s["selected"])
+    app.debug("insert", text=f"tty > '{app.dir}/tty.txt'")
+    app.debug("key", code=36, text="\r")
+    app.until(lambda: os.path.exists(app.dir + "/tty.txt") and open(app.dir + "/tty.txt").read().strip())
+    tty, first = open(app.dir + "/tty.txt").read().strip(), current()
+    other = next(s for s in re.findall(r"surface:\d+", app("list")) if s != first)
     app.debug("outside", on=False)
-    check("outside is refused", "did not come from a pipden tab" in app("list"), app("list"))
+    check("outside, a tab must be named", "--surface or --tty" in app("select-tab"), app("select-tab"))
+    app("select-tab", "--surface", other)
+    app.debug("outside", on=True); went = current(); app.debug("outside", on=False)
+    app("select-tab", "--tty", tty.removeprefix("/dev/"))
+    app.debug("outside", on=True); back = current(); app.debug("outside", on=False)
+    check("outside, select-tab by id and by tty", (went, back) == (other, first), (first, other, went, back, tty))
+    check("outside, an unknown tty fails", "no tab on" in app("select-tab", "--tty", "ttys999"), app("select-tab", "--tty", "ttys999"))
+    check("outside is refused", "did not come from a pipden tab" in app("list") and "did not come from" in app("send", "--surface", first, "x"), app("list"))
     app.debug("insert", text=f"pipden list > '{app.dir}/inside.txt' 2>&1")
     app.debug("key", code=36, text="\r")
     inside = lambda: os.path.exists(app.dir + "/inside.txt") and open(app.dir + "/inside.txt").read()
