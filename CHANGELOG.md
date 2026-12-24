@@ -2,6 +2,10 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.11
+
+- A tab whose Claude moved its conversation to a background job shows the job's state. Before, it stayed Running after the work was done. Reopening the tab, after a restart or with ⇧⌘T, also brings back the conversation as it is now instead of as it was before the move
+
 ## 0.1.10
 
 - Full-screen programs run with `sudo` work in pipden tabs, such as `sudo top` or `sudo nano`. Before, they stopped with "unknown terminal type", because root does not know the name xterm-ghostty. sudo now gets `TERM=xterm-256color`; the tab itself keeps its own
