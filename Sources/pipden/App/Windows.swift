@@ -177,12 +177,12 @@ final class Windows {
     private func apply(_ sessions: [LiveSession]) {
         guard !state.quitting else { return }
         syncStatus(Set(sessions.map(\.pid)))
-        let byTTY = Dictionary(sessions.map { ($0.tty, $0) }, uniquingKeysWith: { $0.updatedAt >= $1.updatedAt ? $0 : $1 })
+        let byTTY = Dictionary(sessions.filter { $0.job == nil }.map { ($0.tty, $0) }, uniquingKeysWith: { $0.updatedAt >= $1.updatedAt ? $0 : $1 })
         var dirty: Set<UUID> = []
         for tab in state.allTabs {
             tab.view?.pollDirectory()
             let live = tab.view?.tty.flatMap { byTTY[$0] }
-            let next = live.map { ClaudeState(phase: Self.phase($0.status), sessionID: $0.id, pid: $0.pid, name: $0.name, remote: $0.remote, shells: $0.status == "shell") }
+            let next = live.map { ClaudeState(phase: Self.phase($0.status), sessionID: $0.id, pid: $0.pid, name: $0.name, remote: $0.remote, shells: $0.status == "shell", jobPid: $0.jobPid) }
             guard next != tab.claude else { continue }
             let before = tab.claude
             tab.claude = next
@@ -235,7 +235,7 @@ final class Windows {
         // Counted for the tab of that Claude and for its workspace.
         func count(_ kind: String) -> [UUID: Int] {
             ClaudeWatch.liveFiles(kind).reduce(into: [:]) { n, f in
-                let tab = state.allTabs.first { $0.claude?.pid == f.pid }
+                let tab = state.allTabs.first { $0.claude?.pid == f.pid || $0.claude?.jobPid == f.pid }
                 for id in [tab?.id, tab.flatMap { state.workspace(of: $0)?.id } ?? f.workspace].compactMap({ $0 }) { n[id, default: 0] += 1 }
             }
         }

@@ -6,7 +6,8 @@ SESSION = "11111111-2222-3333-4444-555555555555"
 FAKE_CLAUDE = '''import json, os, sys, time
 now = time.time() * 1000
 with open(os.environ["CLAUDE_CONFIG_DIR"] + "/sessions/%d.json" % os.getpid(), "w") as f:
-    json.dump(dict(pid=os.getpid(), sessionId=sys.argv[1], cwd=os.getcwd(), startedAt=now, updatedAt=now, status=sys.argv[2], kind="interactive"), f)
+    json.dump(dict(pid=os.getpid(), sessionId=sys.argv[1], cwd=os.getcwd(), startedAt=now, updatedAt=now, status=sys.argv[2], kind="interactive")
+              | dict(a.split("=", 1) for a in sys.argv[3:]), f)
 print("─" * 20 + "\\n❯ \\n" + "─" * 20, flush=True)
 time.sleep(600)
 '''
@@ -32,12 +33,12 @@ class App:
         self.write(self.home + "/.config/pipden/config.ghostty", f"command = {self.home}/bin/shell\n")
         self.write(self.home + "/bin/claude", '#!/bin/sh\necho "claude was called: dir=$CLAUDE_CONFIG_DIR args=$*"\n', 0o755)
 
-    def fake_claude(self, folder, status):
-        """A command that looks like a running Claude whose CLAUDE_CONFIG_DIR is this folder."""
-        os.makedirs(folder + "/sessions"), os.makedirs(folder + "/projects/x")
-        self.write(f"{folder}/projects/x/{SESSION}.jsonl", "{}\n")
+    def fake_claude(self, folder, status, session=SESSION, *fields):
+        """A command that looks like a running Claude whose CLAUDE_CONFIG_DIR is this folder. fields: key=value added to its file."""
+        os.makedirs(folder + "/sessions", exist_ok=True), os.makedirs(folder + "/projects/x", exist_ok=True)
+        self.write(f"{folder}/projects/x/{session}.jsonl", "{}\n")
         self.write(self.dir + "/fake.py", FAKE_CLAUDE)
-        return f"CLAUDE_CONFIG_DIR='{folder}' '{sys.executable}' {self.dir}/fake.py {SESSION} {status}"
+        return f"CLAUDE_CONFIG_DIR='{folder}' '{sys.executable}' {self.dir}/fake.py {session} {status} {' '.join(fields)}"
 
     @staticmethod
     def write(path, text, mode=0o644):

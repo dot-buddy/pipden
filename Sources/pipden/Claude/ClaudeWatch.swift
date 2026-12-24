@@ -16,6 +16,12 @@ struct LiveSession: Equatable {
     var tty: UInt32
     /// The Claude folder it uses (`Files.claudeDirs`).
     var dir: String
+    /// Set on a background job's file: its job id. Such a file is never a tab's own.
+    var job: String? = nil
+    /// Set when this Claude handed its conversation to a background job and only shows it now.
+    var parked: String? = nil
+    /// Pid of that job, which runs the hooks from then on.
+    var jobPid: Int32? = nil
 }
 
 struct Usage: Equatable {
@@ -88,16 +94,27 @@ final class ClaudeWatch {
     /// `before`: what was read last time. Claude rewrites its file in place, so a file read halfway keeps its previous state instead of looking like Claude ended.
     nonisolated static func readSessions(_ before: [LiveSession] = []) -> [LiveSession] {
         let files = Files.claudeDirs.flatMap { dir in ((try? FileManager.default.contentsOfDirectory(atPath: dir + "/sessions")) ?? []).map { (dir, $0) } }
-        return files.compactMap { dir, name in
+        let read: [LiveSession] = files.compactMap { dir, name in
             guard name.hasSuffix(".json"), let pid = Int32(name.dropLast(5)), let (tty, born) = terminal(of: pid),
                   let data = Files.small("\(dir)/sessions/\(name)") else { return nil }
             guard let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return before.first { $0.pid == pid && $0.tty == tty } }
-            guard let id = d["sessionId"] as? String, d["kind"] as? String ?? "interactive" == "interactive" else { return nil }
+            let kind = d["kind"] as? String ?? "interactive"
+            guard let id = d["sessionId"] as? String, kind == "interactive" || kind == "bg" else { return nil }
             // Claude crashed and another program got the pid of the file it left behind: born later than the file.
             if let at = (d["startedAt"] as? NSNumber)?.doubleValue, born > at / 1000 + 5 { return nil }
             return LiveSession(pid: pid, id: id, cwd: d["cwd"] as? String ?? Files.home, status: d["status"] as? String ?? "idle",
                                name: d["name"] as? String, updatedAt: (d["updatedAt"] as? NSNumber)?.doubleValue ?? 0,
-                               remote: d["bridgeSessionId"] is String, tty: tty, dir: dir)
+                               remote: d["bridgeSessionId"] is String, tty: tty, dir: dir,
+                               job: kind == "bg" ? d["jobId"] as? String ?? "" : nil, parked: d["parkedJobId"] as? String)
+        }
+        // A Claude that handed its conversation to a background job stops updating its own file, which stays "busy".
+        // The job's file has the state, the name and the conversation to resume.
+        let jobs = Dictionary(read.compactMap { s in s.job.map { ($0, s) } }, uniquingKeysWith: { $0.updatedAt >= $1.updatedAt ? $0 : $1 })
+        return read.map { s in
+            guard let parked = s.parked, let job = jobs[parked] else { return s }
+            var s = s
+            (s.id, s.cwd, s.status, s.name, s.updatedAt, s.remote, s.jobPid) = (job.id, job.cwd, job.status, job.name, job.updatedAt, job.remote, job.pid)
+            return s
         }
     }
 

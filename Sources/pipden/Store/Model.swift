@@ -22,6 +22,8 @@ struct ClaudeState: Equatable {
     var remote = false
     /// Claude says it has background commands running.
     var shells = false
+    /// The background job this Claude handed its conversation to.
+    var jobPid: Int32? = nil
 }
 
 @MainActor

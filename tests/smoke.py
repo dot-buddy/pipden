@@ -190,6 +190,23 @@ os.kill(os.getpid(), signal.SIGKILL)
     other = app.home + "/claude two"
     app("send", "--surface", "surface:3", "--", app.fake_claude(other, "busy") + "\\n")
     check("a Claude session is seen", app.until(lambda: "<running>" in app("tree"), 30), app("tree"))
+
+    # Claude can hand its conversation to a background job. Its own file then stays "busy"; the job's file has the state and the conversation.
+    JOB = "99999999-8888-7777-6666-555555555555"
+    surface = lambda ref: next(s for w in json.loads(app("tree", "--json"))["all"] for p in w["panes"] for s in p["surfaces"] if s["ref"] == ref)
+    mine = next(f"{other}/sessions/{n}" for n in os.listdir(other + "/sessions"))
+    job = app("new-tab", "--name", "job").split()[-1]
+    app("send", "--surface", job, "--", app.fake_claude(other, "idle", JOB, "kind=bg", "jobId=j1") + "\\n")
+    app.until(lambda: len(os.listdir(other + "/sessions")) == 2)
+    with open(mine) as f:
+        d = json.load(f)
+    app.write(mine, json.dumps(d | {"parkedJobId": "j1"}))
+    parked = lambda: (surface("surface:3").get("claude", {}).get("status"), surface("surface:3").get("session", {}).get("id"), "claude" in surface(job))
+    check("a Claude that handed its conversation to a job shows the job's state", app.until(lambda: parked() == ("idle", JOB, False)), parked())
+    app.write(mine, json.dumps(d))
+    app("close-surface", "--surface", job)
+    mine_now = lambda: (surface("surface:3").get("claude", {}).get("status"), surface("surface:3").get("session", {}).get("id"))
+    check("and its own again when it takes it back", app.until(lambda: mine_now() == ("running", SESSION)), mine_now())
     if len(sys.argv) > 2:
         run("screencapture", "-x", "-o", "-l", str(app.debug("info").get("window")), sys.argv[2])
 
