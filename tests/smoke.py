@@ -24,6 +24,12 @@ with App(sys.argv[1]) as app:
     app("send", "--", "echo sum $((40+2))\\n")
     check("a command runs", app.until(lambda: "sum 42" in app.screen()), app.screen())
 
+    # The engine's shell integration wraps ssh. pipden has no `ghostty` CLI, so the wrapper must run ssh itself.
+    app.write(app.home + "/bin/ssh", '#!/bin/sh\necho "ssh got TERM=$TERM $*"\n', 0o755)
+    app("send", "--", "ssh -G somehost\n")
+    check("ssh runs with TERM=xterm-256color and the terminal's env", app.until(lambda: "ssh got TERM=xterm-256color -o SendEnv=COLORTERM -o SendEnv=TERM_PROGRAM -o SendEnv=TERM_PROGRAM_VERSION -G somehost" in app.screen().replace("\n", "")), app.screen())
+    os.remove(app.home + "/bin/ssh")
+
     app("new-workspace", "--name", "second", "--cwd", "/usr")
     app("new-tab", "--workspace", "2", "--name", "logs", "--cwd", "/var")
     check("workspaces and tabs", all(s in app("list") for s in ("second", "logs", "surface:3")), app("list"))
