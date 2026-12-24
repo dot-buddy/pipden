@@ -2,6 +2,10 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.10
+
+- Full-screen programs run with `sudo` work in pipden tabs, such as `sudo top` or `sudo nano`. Before, they stopped with "unknown terminal type", because root does not know the name xterm-ghostty. sudo now gets `TERM=xterm-256color`; the tab itself keeps its own
+
 ## 0.1.9
 
 - `ssh` works again in pipden tabs. Since 0.1.5 it stopped with "no such file or directory: …/Helpers/ghostty", and so did anything that runs ssh, such as `ssh -G` in scripts. The remote side gets `TERM=xterm-256color`, which servers know
