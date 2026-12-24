@@ -2,6 +2,10 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.9
+
+- `ssh` works again in pipden tabs. Since 0.1.5 it stopped with "no such file or directory: …/Helpers/ghostty", and so did anything that runs ssh, such as `ssh -G` in scripts. The remote side gets `TERM=xterm-256color`, which servers know
+
 ## 0.1.8
 
 - Other apps can bring up a tab: `pipden select-tab --surface ID` or `--tty ttys003` works from outside pipden even while "Let programs outside pipden control it" is off. It only switches to the tab it names; every other command from outside still needs that setting
