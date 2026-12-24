@@ -1,0 +1,103 @@
+diff --git a/src/shell-integration/bash/ghostty.bash b/src/shell-integration/bash/ghostty.bash
+index 31e6c57..753fc57 100644
+--- a/src/shell-integration/bash/ghostty.bash
++++ b/src/shell-integration/bash/ghostty.bash
+@@ -109,7 +109,10 @@ if [[ "$GHOSTTY_SHELL_FEATURES" == *"sudo"* && -n "$TERMINFO" ]]; then
+     if [[ "$sudo_has_sudoedit_flags" == "yes" ]]; then
+       builtin command sudo "$@"
+     else
+-      builtin command sudo --preserve-env=TERMINFO "$@"
++      # pipden: hand sudo a terminal name the system knows instead of passing
++      # TERMINFO with --preserve-env, which sudoers refuses for a rule that is not
++      # ALL and has no SETENV tag, so sudo itself would fail there.
++      TERM="${TERM/#xterm-ghostty/xterm-256color}" builtin command sudo "$@"
+     fi
+   }
+ fi
+diff --git a/src/shell-integration/elvish/lib/ghostty-integration.elv b/src/shell-integration/elvish/lib/ghostty-integration.elv
+index 61b4a5a..7346a65 100644
+--- a/src/shell-integration/elvish/lib/ghostty-integration.elv
++++ b/src/shell-integration/elvish/lib/ghostty-integration.elv
+@@ -72,8 +72,12 @@
+       }
+     }
+ 
+-    if (not $sudoedit) { set args = [ --preserve-env=TERMINFO $@args ] }
+-    (external sudo) $@args
++    # pipden: hand sudo a terminal name the system knows instead of passing
++    # TERMINFO with --preserve-env, which sudoers refuses for a rule that is not
++    # ALL and has no SETENV tag, so sudo itself would fail there.
++    var term = $E:TERM
++    if (and (not $sudoedit) (eq $term xterm-ghostty)) { set term = xterm-256color }
++    e:env TERM=$term sudo $@args
+   }
+ 
+   # SSH Integration
+diff --git a/src/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish b/src/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish
+index 9b7c252..a0822e5 100644
+--- a/src/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish
++++ b/src/shell-integration/fish/vendor_conf.d/ghostty-shell-integration.fish
+@@ -114,7 +114,12 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
+             if test "$sudo_has_sudoedit_flags" = yes
+                 command sudo $argv
+             else
+-                command sudo --preserve-env=TERMINFO $argv
++                # pipden: hand sudo a terminal name the system knows instead of passing
++                # TERMINFO with --preserve-env, which sudoers refuses for a rule that is not
++                # ALL and has no SETENV tag, so sudo itself would fail there.
++                set -l term $TERM
++                test "$term" = xterm-ghostty; and set term xterm-256color
++                TERM=$term command sudo $argv
+             end
+         end
+     end
+diff --git a/src/shell-integration/nushell/vendor/autoload/ghostty.nu b/src/shell-integration/nushell/vendor/autoload/ghostty.nu
+index ce0297b..2bf3d61 100644
+--- a/src/shell-integration/nushell/vendor/autoload/ghostty.nu
++++ b/src/shell-integration/nushell/vendor/autoload/ghostty.nu
+@@ -25,23 +25,12 @@ export module ghostty {
+   # Wrap `sudo` to preserve Ghostty's TERMINFO environment variable
+   @complete external
+   export def --wrapped sudo [...args] {
+-    mut sudo_args = $args
+-
+-    if (has_feature "sudo") {
+-      # Extract just the sudo options (before the command)
+-      let sudo_options = (
+-        $args | take until {|arg|
+-          not (($arg | str starts-with "-") or ($arg | str contains "="))
+-        }
+-      )
+-
+-      # Prepend TERMINFO preservation flag if not using sudoedit
+-      if (not ("-e" in $sudo_options or "--edit" in $sudo_options)) {
+-        $sudo_args = ($args | prepend "--preserve-env=TERMINFO")
+-      }
+-    }
+-
+-    ^sudo ...$sudo_args
++    # pipden: hand sudo a terminal name the system knows instead of passing
++    # TERMINFO with --preserve-env, which sudoers refuses for a rule that is not
++    # ALL and has no SETENV tag, so sudo itself would fail there.
++    let term = ($env.TERM? | default "")
++    let term = if ((has_feature "sudo") and $term == "xterm-ghostty") { "xterm-256color" } else { $term }
++    with-env {TERM: $term} { ^sudo ...$args }
+   }
+ }
+ 
+diff --git a/src/shell-integration/zsh/ghostty-integration b/src/shell-integration/zsh/ghostty-integration
+index d97bbe5..3d0db78 100644
+--- a/src/shell-integration/zsh/ghostty-integration
++++ b/src/shell-integration/zsh/ghostty-integration
+@@ -321,7 +321,10 @@ _ghostty_deferred_init() {
+         if [[ "$sudo_has_sudoedit_flags" == "yes" ]]; then
+           builtin command sudo "$@";
+         else
+-          builtin command sudo --preserve-env=TERMINFO "$@";
++          # pipden: hand sudo a terminal name the system knows instead of passing
++          # TERMINFO with --preserve-env, which sudoers refuses for a rule that is not
++          # ALL and has no SETENV tag, so sudo itself would fail there.
++          TERM="${TERM/#xterm-ghostty/xterm-256color}" command sudo "$@";
+         fi
+       }
+     fi

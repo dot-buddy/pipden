@@ -29,6 +29,13 @@ with App(sys.argv[1]) as app:
     app("send", "--", "ssh -G somehost\n")
     check("ssh runs with TERM=xterm-256color and the terminal's env", app.until(lambda: "ssh got TERM=xterm-256color -o SendEnv=COLORTERM -o SendEnv=TERM_PROGRAM -o SendEnv=TERM_PROGRAM_VERSION -G somehost" in app.screen().replace("\n", "")), app.screen())
     os.remove(app.home + "/bin/ssh")
+    # sudo drops TERMINFO, and root does not know xterm-ghostty, so sudo gets a name every Mac knows.
+    app.write(app.home + "/bin/sudo", '#!/bin/sh\necho "sudo got TERM=$TERM $*"\n', 0o755)
+    app("send", "--", "rehash; whence -w sudo; sudo -n true\n")
+    check("sudo runs with TERM=xterm-256color and nothing added", app.until(lambda: "sudo: function" in app.screen() and "sudo got TERM=xterm-256color -n true" in app.screen()), app.screen())
+    app("send", "--", "echo term is $TERM\n")
+    check("and the shell keeps its own TERM", app.until(lambda: "term is xterm-ghostty" in app.screen()), app.screen())
+    os.remove(app.home + "/bin/sudo")
 
     app("new-workspace", "--name", "second", "--cwd", "/usr")
     app("new-tab", "--workspace", "2", "--name", "logs", "--cwd", "/var")

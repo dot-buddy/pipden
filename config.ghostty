@@ -4,5 +4,5 @@ font-size = 12
 adjust-cell-height = 15%
 theme = light:GitHub Light Default,dark:GitHub Dark Dimmed
 confirm-close-surface = false
-# Servers rarely know the name xterm-ghostty, so ssh uses a common one.
-shell-integration-features = ssh-env
+# Servers rarely know the name xterm-ghostty, and neither does root after sudo, so ssh and sudo use a common one.
+shell-integration-features = ssh-env,sudo
