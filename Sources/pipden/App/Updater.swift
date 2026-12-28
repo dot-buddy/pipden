@@ -51,6 +51,7 @@ final class Updater {
     }
 
     private func tick() {
+        dropIfOld()
         tellNews()   // the setting may have changed
         guard state.autoUpdate == true else { return calmSince = nil }
         guard let ready else {
@@ -80,7 +81,15 @@ final class Updater {
     var menuTitle: String { ready.map { L("Update to \($0.version)…") } ?? L("Check for Updates…") }
 
     /// From the menu.
-    func checkNow() { if ready != nil { Task { await offer() } } else { check(asked: true) } }
+    func checkNow() { dropIfOld(); if ready != nil { Task { await offer() } } else { check(asked: true) } }
+
+    /// A version made ready before the app on disk was replaced by a newer one would take it back to the older one.
+    private func dropIfOld() {
+        guard let ready, !Release.isNewer(ready.version, than: Release.installed) else { return }
+        NSLog("pipden: dropping %@, %@ is installed", ready.version, Release.installed)
+        try? FileManager.default.removeItem(at: ready.app)
+        self.ready = nil
+    }
 
     /// `asked`: the user chose it, so say what happened.
     func check(asked: Bool) {
@@ -90,8 +99,8 @@ final class Updater {
             defer { working = false }
             do {
                 let r = try await Release.latest()
-                guard Release.isNewer(r.version, than: Release.current) else {
-                    if asked { await say(L("pipden is up to date"), L("You have \(Release.current), the latest version.")) }
+                guard Release.isNewer(r.version, than: Release.installed) else {
+                    if asked { await say(L("pipden is up to date"), L("You have \(Release.installed), the latest version.")) }
                     return
                 }
                 guard Release.isOurs else {
@@ -146,6 +155,7 @@ final class Updater {
 
     /// The last thing the app does. Also installs on an ordinary quit, without opening again.
     func finish() {
+        dropIfOld()
         guard let ready, relaunch || asked || state.autoUpdate == true, FileManager.default.fileExists(atPath: ready.app.path), Release.swap(ready.app) else {
             if relaunch { open(nil) }
             return

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Lets the app update itself from a stand-in for GitHub: refuses a bad signature, waits for running programs but not for caffeinate, which starts again, swaps, goes back from a version that does not work.
+"""Lets the app update itself from a stand-in for GitHub: refuses a bad signature, waits for running programs but not for caffeinate, which starts again, swaps, goes back from a version that does not work,
+never puts back an older version than one installed meanwhile.
 
   python3 -I tests/update.py dist/pipden.app
 """
@@ -140,6 +141,16 @@ with App(sys.argv[1]) as app:
     app.stop()
     app.start()
     check("a version the user asked for is installed on an ordinary quit", now().get("current") == "0.0.5", now())
+
+    # brew or the one-line installer replaces the app while it runs, after an older version was made ready.
+    release("0.0.6")
+    app.debug("update", check=True, asked=False)
+    app.until(lambda: now().get("ready") == "0.0.6", 60)
+    stamp(app.app, "0.0.7")
+    check("a version older than the one installed meanwhile is dropped", app.until(lambda: now().get("ready") == "" and now().get("menu") == "Check for Updates…", 10), now())
+    app.stop()
+    app.start()
+    check("and quitting does not put it back", now().get("current") == "0.0.7", now())
 
     app.debug("update", check=True, dialogs=True)
     check("a dialog opens", app.until(lambda: app.debug("modal").get("open")))

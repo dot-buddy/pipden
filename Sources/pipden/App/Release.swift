@@ -14,6 +14,11 @@ struct Release: Sendable {
     private static let publicKey = Env.test("PIPDEN_UPDATE_KEY") ?? "6j5CIdTgc1vfx8kSBWgiMEYS/QOHTCH6bJBpAU2nzoM="
 
     static var current: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+    /// The version on disk now, which can be newer than `current`: brew or the one-line installer can replace the app while it runs.
+    static var installed: String {
+        let disk = (NSDictionary(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")) as? [String: Any])?["CFBundleShortVersionString"] as? String
+        return disk.map { isNewer($0, than: current) ? $0 : current } ?? current
+    }
     /// Built by the release workflow. A copy built from source never replaces itself.
     static let isOurs = Bundle.main.infoDictionary?["PipdenBuild"] as? String == "release" || Env.test("PIPDEN_UPDATE_BASE") != nil
 
