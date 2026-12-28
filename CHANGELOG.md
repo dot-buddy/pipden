@@ -2,6 +2,10 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.12
+
+- Updating can no longer take pipden back to an older version. A copy that had an update waiting would install it when it quit, even if a newer pipden had been installed in the meantime with brew or the installer
+
 ## 0.1.11
 
 - A tab whose Claude moved its conversation to a background job shows the job's state. Before, it stayed Running after the work was done. Reopening the tab, after a restart or with ⇧⌘T, also brings back the conversation as it is now instead of as it was before the move
