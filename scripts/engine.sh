@@ -3,7 +3,7 @@
 # Needs: Xcode with the Metal toolchain (xcodebuild -downloadComponent MetalToolchain) and Zig 0.17 (brew install zig).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ENGINE=5123a918e0fcac363bbeeb8fbb906a72eaa7a6d8   # Ghostty main (ghostty-org/ghostty)
+ENGINE=dfee099cf7a4b4f229bc9ecb1a258bc36c6f2a52   # Ghostty main (ghostty-org/ghostty)
 DIR=vendor/ghostty
 ZIG="${ZIG:-$(brew --prefix zig 2>/dev/null)/bin/zig}"
 [ -x "$ZIG" ] || ZIG="$(command -v zig || true)"
