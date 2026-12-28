@@ -83,7 +83,7 @@ macOS는 탭 안의 프로그램을 pipden으로 봐요. 프로그램이 문서 
 
 ## 설정
 
-⌘,에 테마, 사이드바 캐릭터, 켜고 끄는 항목이 있어요. 글꼴과 단축키는 `~/.config/pipden/config.ghostty`에 [Ghostty 형식](https://ghostty.org/docs/config)으로 적어요. **Open Config File…**이 파일을 만들고, ⌘⇧,로 다시 읽어요.
+⌘,에 테마, 사이드바 캐릭터, 켜고 끄는 항목이 있어요. 글꼴과 단축키는 `~/.config/pipden/config.ghostty`에 [Ghostty 형식](https://ghostty.org/docs/config)으로 적어요. **Open Config File…** 메뉴가 파일을 만들고, ⌘⇧,로 다시 읽어요.
 
 훅이나 상태줄이 파일을 써 주면 사용량, 서브에이전트 수, 계정도 보여 줘요: [docs/integrations.md](docs/integrations.md)
 

@@ -1,10 +1,14 @@
 name: Page
 
 # Builds https://dot-buddy.github.io/pipden/ (scripts/site.py) and publishes it when something it is made from changes.
+# The top bar, footer and styles every Dot Buddy page shares come from design/site/ in dot-buddy/characters. That repo can't
+# start this workflow, so it looks every hour and publishes only when something changed.
 on:
   push:
     branches: [main]
-    paths: ["scripts/site.py", "art/pip-*.json", "docs/media/**", ".github/workflows/pages.yml"]
+    paths: ["scripts/site.py", "README.md", "README.ko.md", "CHANGELOG.md", "art/pip-*.json", "docs/media/**", ".github/workflows/pages.yml"]
+  schedule:
+    - cron: "37 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,17 +21,41 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.build.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: python3 scripts/site.py _site
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/checkout@v7
+        with:
+          repository: dot-buddy/characters
+          path: .characters
+          sparse-checkout: |
+            design/site
+            design/tokens/dist
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: build
+        name: Build the page if its sources changed
+        run: |
+          now=$( (git ls-tree -r HEAD scripts/site.py README.md README.ko.md CHANGELOG.md art docs/media; git -C .characters ls-tree -r HEAD design/site design/tokens/dist) | sha256sum | cut -c1-64)
+          live=$(curl -sf https://dot-buddy.github.io/pipden/source.txt || true)
+          if [ "$EVENT" = schedule ] && [ "$now" = "$live" ]; then echo "nothing changed"; exit 0; fi
+          python3 scripts/site.py _site
+          echo "$now" > _site/source.txt
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}   # for GitHub's Markdown API
+      - if: steps.build.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
   deploy:
     needs: build
+    if: needs.build.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write
