@@ -2,6 +2,10 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.13
+
+- The underline under a link now reaches its end when the link has Korean or other wide letters in it, as in a file named 구성도.png. Before, it stopped at the first such letter, though a click opened the whole link
+
 ## 0.1.12
 
 - Updating can no longer take pipden back to an older version. A copy that had an update waiting would install it when it quit, even if a newer pipden had been installed in the meantime with brew or the installer
