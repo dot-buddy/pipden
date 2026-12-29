@@ -1,0 +1,132 @@
+diff --git a/src/renderer/link.zig b/src/renderer/link.zig
+index dfc6fe6..197d4d2 100644
+--- a/src/renderer/link.zig
++++ b/src/renderer/link.zig
+@@ -99,6 +99,7 @@ pub const Set = struct {
+         });
+ 
+         const str = builder.writer.buffered();
++        const row_cells = render_state.row_data.slice().items(.cells)[render_state.viewportStart()..];
+ 
+         // Go through each link and see if we have any matches.
+         for (self.links) |*link| {
+@@ -138,6 +139,12 @@ pub const Set = struct {
+                 // Record the match
+                 for (map.items[start..end]) |pt| {
+                     try result.put(alloc, pt, {});
++                    // pipden: A wide letter takes two cells, and only the first has bytes in the
++                    // string. Add the second too, or only the left half of the letter is underlined.
++                    const cells = row_cells[pt.y].slice().items(.raw);
++                    if (pt.x + 1 < cells.len and cells[pt.x].wide == .wide) {
++                        try result.put(alloc, .{ .x = pt.x + 1, .y = pt.y }, {});
++                    }
+                 }
+             }
+         }
+@@ -197,6 +204,44 @@ test "renderCellMap" {
+     try testing.expect(!result.contains(.{ .x = 1, .y = 2 }));
+ }
+ 
++// pipden
++test "renderCellMap underlines both cells of a wide letter" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++
++    var t: terminal.Terminal = try .init(testing.io, alloc, .{
++        .cols = 8,
++        .rows = 2,
++    });
++    defer t.deinit(alloc);
++
++    var s = t.vtStream();
++    defer s.deinit();
++    s.nextSlice("x a\u{AD6C}.png");
++
++    var state: terminal.RenderState = .empty;
++    defer state.deinit(alloc);
++    try state.update(alloc, &t);
++
++    var set = try Set.fromConfig(alloc, &.{
++        .{
++            .regex = "a\\S+",
++            .action = .{ .open = {} },
++            .highlight = .{ .always = {} },
++        },
++    });
++    defer set.deinit(alloc);
++
++    var result: terminal.RenderState.CellSet = .empty;
++    defer result.deinit(alloc);
++    try set.renderCellMap(alloc, &result, &state, null, .{});
++
++    // "a" is cell 2, the wide letter cells 3 and 4, ".png" cells 5 to 8 (the last on the next row).
++    try testing.expect(!result.contains(.{ .x = 1, .y = 0 }));
++    for (2..8) |x| try testing.expect(result.contains(.{ .x = @intCast(x), .y = 0 }));
++    try testing.expect(result.contains(.{ .x = 0, .y = 1 }));
++}
++
+ test "renderCellMap hover links" {
+     const testing = std.testing;
+     const alloc = testing.allocator;
+diff --git a/src/terminal/render.zig b/src/terminal/render.zig
+index 1489f80..2166149 100644
+--- a/src/terminal/render.zig
++++ b/src/terminal/render.zig
+@@ -1696,6 +1696,11 @@ pub const RenderState = struct {
+                 cells_slice.items(.raw),
+                 cells_slice.items(.grapheme),
+             ) |x, cell, graphemes| {
++                // pipden: The second half of a wide letter ("구") has no text of its own. Written as
++                // NUL it ended a link match there: the hover underline of a Korean path stopped
++                // before its first Korean letter, while a click (which reads the screen another way)
++                // found the whole path.
++                if (cell.wide == .spacer_tail or cell.wide == .spacer_head) continue;
+                 var len: usize = std.unicode.utf8CodepointSequenceLength(cell.codepoint()) catch
+                     return error.WriteFailed;
+                 try writer.print("{u}", .{cell.codepoint()});
+@@ -3903,6 +3908,45 @@ test "string" {
+     try testing.expectEqualStrings(expected, result);
+ }
+ 
++// pipden
++test "string skips the second half of a wide letter" {
++    const testing = std.testing;
++    const alloc = testing.allocator;
++    const io = testing.io;
++
++    var t = try Terminal.init(io, alloc, .{
++        .cols = 8,
++        .rows = 1,
++    });
++    defer t.deinit(alloc);
++
++    var s = t.vtStream();
++    defer s.deinit();
++    s.nextSlice("a\u{AD6C}.png");
++
++    var state: RenderState = .empty;
++    defer state.deinit(alloc);
++    try state.update(alloc, &t);
++
++    var w = std.Io.Writer.Allocating.init(alloc);
++    defer w.deinit();
++    var map: RenderState.StringMap = .empty;
++    defer map.deinit(alloc);
++
++    try state.string(&w.writer, .{ .alloc = alloc, .map = &map });
++
++    const result = try w.toOwnedSlice();
++    defer alloc.free(result);
++
++    // "a" is cell 0, the 3 bytes of the wide letter are cell 1 (cell 2 is its second half), "." is cell 3.
++    try testing.expectEqualStrings("a\u{AD6C}.png\x00\n", result);
++    try testing.expectEqual(result.len, map.items.len);
++    try testing.expectEqual(@as(usize, 0), map.items[0].x);
++    try testing.expectEqual(@as(usize, 1), map.items[1].x);
++    try testing.expectEqual(@as(usize, 1), map.items[3].x);
++    try testing.expectEqual(@as(usize, 3), map.items[4].x);
++}
++
+ test "linkCells with scrollback spanning pages" {
+     const testing = std.testing;
+     const alloc = testing.allocator;
