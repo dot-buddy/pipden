@@ -2,6 +2,14 @@
 
 What a user will notice, newest first. The section of a version becomes its release notes.
 
+## 0.1.14
+
+- Codex in a tab is followed like Claude Code: the tab and its workspace show whether it is running, waiting for your approval or idle, the tab is named after the conversation, and a notification comes when it finishes (with the start of its reply) or asks. Codex reports this to the terminal itself, so there is nothing to set up
+- Codex conversations come back too. After a restart, or when a closed tab is reopened with ⇧⌘T, the tab runs `codex resume` with the same conversation, folder and options such as `--sandbox`
+- A Claude or Codex tab has the tool's logo in front of its name. Settings → Tab icons shows Dot Buddy icons instead
+- The bottom of the sidebar shows Codex's 5-hour and weekly limits under Claude's. Settings has a switch for each
+- Two Codex tabs side by side (⌘D) in the same folder each keep their own conversation, even when given work at the same moment
+
 ## 0.1.13
 
 - The underline under a link now reaches its end when the link has Korean or other wide letters in it, as in a file named 구성도.png. Before, it stopped at the first such letter, though a click opened the whole link
