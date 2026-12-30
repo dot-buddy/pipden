@@ -12,6 +12,15 @@ enum Codex {
         var rollout: String
     }
 
+    /// Where Codex keeps its files unless told otherwise.
+    static var defaultHome: String { Files.home + "/.codex" }
+
+    /// Whether a folder is `defaultHome`, also when reached another way (/tmp is /private/tmp).
+    static func isDefault(_ home: String) -> Bool {
+        func real(_ p: String) -> String { URL(fileURLWithPath: p).resolvingSymlinksInPath().standardizedFileURL.path }
+        return home == defaultHome || real(home) == real(defaultHome)
+    }
+
     /// CODEX_HOME of a process, or .codex in its home folder.
     static func home(_ environment: [String]) -> String {
         if let v = environment.first(where: { $0.hasPrefix("CODEX_HOME=/") }) { return String(v.dropFirst(11)) }

@@ -13,7 +13,7 @@ check = Checks()
 THREAD = "01a2c4b7-9f9c-7022-8bbb-df6b0ae0fab5"
 with App(sys.argv[1]) as app:
     home = app.home
-    # The stand-in is /bin/bash, whose environment macOS does not show to other programs, so the conversation is in the usual ~/.codex.
+    # In the usual ~/.codex: the stand-in is /bin/bash, whose environment macOS may not show to other programs.
     codex_home = home + "/.codex"
     os.makedirs(codex_home)
     rollout = codex_home + "/rollout.jsonl"
@@ -57,6 +57,8 @@ with App(sys.argv[1]) as app:
 
     app("send", "--", f"cd ~ && bash {app.dir}/fake.sh --sandbox read-only\n")
     time.sleep(1)
+    # Another tab in front: nothing is notified about the tab being looked at, and the app may be in front (as on CI).
+    app("new-tab", "--focus", "true")
     go(0)
     check("Codex at its prompt is idle", app.until(lambda: state() == {"agent": "codex", "status": "idle", "pid": state().get("pid")}, 15), tab())
     go(1)
@@ -72,7 +74,7 @@ with App(sys.argv[1]) as app:
     go(4)
     check("done is Idle", app.until(lambda: state().get("status") == "idle", 10), tab())
     check("finishing notifies with the start of the last reply", app.until(lambda: any(n["body"] == "All set, slept well." for n in app.debug("notes").get("log", [])), 5), app.debug("notes"))
-    line = app("surface", "resume", "show")
+    line = app("surface", "resume", "show", "--surface", tab()["ref"])
     check("resuming reopens the conversation in its folder with its options",
           line == f"cd {os.path.realpath(home)} && codex resume {THREAD} --sandbox read-only", line)
     open(f"{app.dir}/end", "w").close()

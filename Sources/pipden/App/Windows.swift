@@ -254,7 +254,7 @@ final class Windows {
                 let (args, env) = ClaudeWatch.launch(of: next.pid)
                 let home = Codex.home(env)
                 tab.session = SavedSession(id: id, cwd: ClaudeWatch.directory(of: next.pid) ?? tab.cwd, flags: Codex.keptFlags(args),
-                                           configDir: home == Files.home + "/.codex" ? nil : home, agent: .codex)
+                                           configDir: Codex.isDefault(home) ? nil : home, agent: .codex)
             }
             if let before, before.pid == next.pid, before.phase != next.phase { phaseChanged(tab, from: before.phase, to: next.phase) }
         } else if let before {
