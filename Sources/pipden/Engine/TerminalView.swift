@@ -26,6 +26,17 @@ final class TerminalView: NSView, NSMenuItemValidation {
     var onLink: ((String?) -> Void)?
     private(set) var pwd: String?
 
+    /// What a program in this terminal last said it is doing (OSC 7501). Codex sends it as it works, waits for approval and finishes.
+    struct Program: Equatable {
+        enum State: Int { case idle, working, done, blocked, error }
+        var state: State
+        /// For blocked: 0 permission, 1 question, 2 auth. -1 if not said.
+        var kind: Int
+        var app: String
+    }
+    var program: Program? { didSet { if program != oldValue { onProgram?() } } }
+    var onProgram: (() -> Void)?
+
     private let startDirectory: String
     private let environment: [String: String]
     /// Text to type once when the shell starts (Enter included).

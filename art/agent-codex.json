@@ -1,0 +1,18 @@
+{
+ "size": 7,
+ "palette": {
+  "k": "#1f3554"
+ },
+ "frames": [
+  [
+   "kkk.kkk",
+   "k..k..k",
+   "k..k..k",
+   "k..k..k",
+   "k..k..k",
+   "kkkkkkk",
+   "...k..."
+  ]
+ ],
+ "fps": 0
+}

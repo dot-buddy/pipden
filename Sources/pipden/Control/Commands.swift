@@ -242,12 +242,14 @@ struct Commands {
             guard a.words.prefix(2) == ["resume", "show"] || a.words.prefix(2) == ["resume", "get"] else { throw Failure("only surface resume show is supported") }
             let tabs = a.options["surface"] == nil && a.options["workspace"] != nil ? try workspace().tabs : [try tab()]
             guard let s = tabs.compactMap(\.session).first(where: { $0.endedAt == nil }) ?? tabs.compactMap(\.session).first else { throw Failure("no session to resume") }
+            if s.agent == .codex { return Codex.line(s) }
             return "cd \(ClaudeResume.quote(s.cwd)) && \(s.configDir.map { "CLAUDE_CONFIG_DIR=\(ClaudeResume.quote($0)) " } ?? "")claude --resume \(s.id)" + s.flags.map { " " + ClaudeResume.quote($0) }.joined()
         case "agent":
             guard a.words.count >= 3, a.words[0] == "message" else { throw Failure("usage: agent message WORKSPACE TEXT") }
             let target = a.words[1]
             let tabs = target.hasPrefix("surface:") ? [try find(tab: target)] : try find(workspace: target).tabs
-            guard let t = tabs.first(where: { $0.claude != nil }), let v = t.view else { throw Failure("no Claude is running in that workspace") }
+            // Only Claude: how to tell that Codex's input box holds unsent text is not known yet.
+            guard let t = tabs.first(where: { $0.claude?.agent == .claude }), let v = t.view else { throw Failure("no Claude is running in that workspace") }
             // The Enter below would answer its question, or send what the user is typing.
             guard t.claude?.phase != .ask else { throw Failure("that Claude is waiting for an answer") }
             guard !Self.hasDraft(v.readText(scrollback: false)) else { throw Failure("there is unsent text in that Claude's input box") }
@@ -286,7 +288,7 @@ struct Commands {
         state.stores.enumerated().map { i, store in (state.stores.count > 1 ? ["window:\(i + 1)\(store === state.current ? " (current)" : "")"] : []) + store.workspaces.map { w in
             let status = WorkspaceRow.counts(w).map { "\($0.n) \($0.name)" }.joined(separator: "   ")
             let head = "\(w === store.selected ? "*" : " ") workspace:\(w.ref)  \(w.name)" + (status.isEmpty ? "" : "  [\(status)]") + (w.unread ? "  (unread)" : "")
-            return ([head] + w.tabs.map { "    \($0 === w.selectedTab ? ">" : " ") surface:\($0.ref)  \($0.name)" + ($0.claude.map { "  <\($0.phase)>" } ?? "") + "  \(($0.cwd as NSString).abbreviatingWithTildeInPath)" + (w.partner(of: $0).map { "  [beside surface:\($0.ref)]" } ?? "") }).joined(separator: "\n")
+            return ([head] + w.tabs.map { "    \($0 === w.selectedTab ? ">" : " ") surface:\($0.ref)  \($0.name)" + ($0.claude.map { "  <\($0.phase)>" + ($0.agent == .claude ? "" : " \($0.agent)") } ?? "") + "  \(($0.cwd as NSString).abbreviatingWithTildeInPath)" + (w.partner(of: $0).map { "  [beside surface:\($0.ref)]" } ?? "") }).joined(separator: "\n")
         } }.joined().joined(separator: "\n")
     }
 
@@ -296,7 +298,7 @@ struct Commands {
                 var d: [String: Any] = ["id": t.id.uuidString, "ref": "surface:\(t.ref)", "title": t.name, "type": "terminal", "index": j, "cwd": t.cwd,
                                         "selected": t === w.selectedTab, "unread": t.unread, "here": env["PIPDEN_TAB_ID"] == t.id.uuidString]
                 if let s = t.session { d["session"] = ["id": s.id, "cwd": s.cwd, "live": t.claude != nil] }
-                if let c = t.claude { d["claude"] = ["status": "\(c.phase)", "pid": Int(c.pid)] }
+                if let c = t.claude { d["claude"] = ["status": "\(c.phase)", "pid": Int(c.pid), "agent": c.agent.rawValue] }
                 if let p = w.pair(of: t), let o = w.partner(of: t) { d["beside"] = ["ref": "surface:\(o.ref)", "side": p.left == t.id ? "left" : "right"] }
                 return d
             }

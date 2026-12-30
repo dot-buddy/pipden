@@ -13,7 +13,8 @@ enum Debug {
         case "read": return ["text": t.readText(scrollback: r["all"] as? Bool ?? false)]
         case "info":
             return ["title": window.title, "pwd": t.pwd ?? "", "window": window.windowNumber, "active": NSApp.isActive, "hidden": NSApp.isHidden,
-                    "visible": window.occlusionState.contains(.visible), "inputSource": InputSource.id ?? "", "listed": app.main.sidebar.showsSelected]
+                    "visible": window.occlusionState.contains(.visible), "inputSource": InputSource.id ?? "", "listed": app.main.sidebar.showsSelected,
+                    "usage": app.main.sidebar.usages.map { ["name": $0.name, "plan": $0.plan ?? "", "windows": $0.windows.map { "\($0.label) \($0.percent.map(String.init) ?? "-")" }] }]
         case "key":
             // Same path as a real keyboard: window → performKeyEquivalent → keyDown → input method.
             let mods = NSEvent.ModifierFlags(rawValue: UInt(r["mods"] as? Int ?? 0))
@@ -110,7 +111,8 @@ enum Debug {
         case "usage":
             // Fakes the 5h and 7d percents for screenshots, until the next real value.
             let at = r["at"] as? [Int] ?? [0, 0], in2h = Date().timeIntervalSince1970 + 7200
-            app.windows.all.forEach { $0.sidebar.show(Usage(h5: at[0], d7: at[1], r5: in2h, r7: in2h * 1.0001)) }
+            let fake = { (name: String) in Usage(name: name, windows: [.init(label: "5h", percent: at[0], reset: in2h), .init(label: "7d", percent: at[1], reset: in2h * 1.0001)]) }
+            app.windows.all.forEach { $0.sidebar.show((r["names"] as? [String] ?? ["claude"]).map(fake)) }
         case "hint":
             // Same path as a held key. "lost": released while another app had the keyboard, so no event comes.
             let flags: NSEvent.ModifierFlags = text == "cmd" ? .command : text == "ctrl" ? .control : text == "cmdshift" ? [.command, .shift] : []
@@ -236,6 +238,9 @@ enum Debug {
             if let b = r["buddy"] as? String { Chara.fakeBuddyChoice = b.isEmpty ? nil : b; app.main.sidebar.dress() }
             app.settings.pick(light: r["light"] as? String, dark: r["dark"] as? String, chara: r["chara"] as? String)
             if let l = r["look"] as? String { app.state.look = l.isEmpty ? nil : l; app.settings.show() }
+            if let u = r["usageClaude"] as? Bool { app.state.usageClaude = u }
+            if let u = r["usageCodex"] as? Bool { app.state.usageCodex = u }
+            if let d = r["dotIcons"] as? Bool { app.state.dotIcons = d }
             let now = Theme.current()
             return ["window": app.settings.window?.windowNumber ?? 0, "light": now.light, "dark": now.dark, "themes": Theme.all().count, "look": app.state.look ?? "", "charas": app.settings.charas, "chara": app.settings.charaNow]
         case "window":

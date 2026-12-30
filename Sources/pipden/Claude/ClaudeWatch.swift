@@ -24,9 +24,19 @@ struct LiveSession: Equatable {
     var jobPid: Int32? = nil
 }
 
+/// One tool's limits, shown at the bottom of the sidebar: how much of each window (5h, 7d) is used and when it starts over.
 struct Usage: Equatable {
-    var h5: Int?, d7: Int?
-    var r5: Double, r7: Double
+    struct Window: Equatable {
+        var label: String
+        var percent: Int?
+        /// When it starts over (seconds since 1970), 0 if not known.
+        var reset: Double
+    }
+    /// "claude" or "codex".
+    var name: String
+    /// What the account pays for, if the tool says.
+    var plan: String?
+    var windows: [Window]
 }
 
 @MainActor
@@ -165,8 +175,10 @@ final class ClaudeWatch {
         guard let data = Files.small(Files.usageDir + "/usage.json"),
               let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         // "-" comes when the account has no such window.
-        return Usage(h5: (d["5h"] as? NSNumber)?.intValue, d7: (d["7d"] as? NSNumber)?.intValue,
-                     r5: (d["r5"] as? NSNumber)?.doubleValue ?? 0, r7: (d["r7"] as? NSNumber)?.doubleValue ?? 0)
+        return Usage(name: "claude", windows: [
+            .init(label: "5h", percent: (d["5h"] as? NSNumber)?.intValue, reset: (d["r5"] as? NSNumber)?.doubleValue ?? 0),
+            .init(label: "7d", percent: (d["7d"] as? NSNumber)?.intValue, reset: (d["r7"] as? NSNumber)?.doubleValue ?? 0),
+        ])
     }
 
     /// Files under <kind>/<workspace>/ whose content (a Claude pid) is alive. The folder is the workspace where the tab was born, so the pid decides which workspace it belongs to.

@@ -208,11 +208,13 @@ final class Sidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuD
         })
     }
 
-    func show(_ usage: Usage?) {
-        guard footer.usage != usage else { return }
-        footer.usage = usage
-        footerHeight.constant = usage == nil ? Self.noUsage : 58
+    /// One block per tool that has numbers, Claude first.
+    func show(_ usages: [Usage]) {
+        guard footer.usages != usages else { return }
+        footer.usages = usages
+        footerHeight.constant = Self.noUsage + CGFloat(usages.count) * UsageView.block
     }
+    var usages: [Usage] { footer.usages }
     func show(_ account: StatusLine.Account?) { if footer.account != account { footer.account = account } }
     /// Reads the chosen character again.
     func dress() {
@@ -875,10 +877,11 @@ final class UpdateBubble: NSButton {
     }
 }
 
-/// 5h and 7d usage at the very bottom.
+/// 5h and 7d usage at the very bottom, a block for each tool.
 @MainActor
 final class UsageView: NSView, NSViewToolTipOwner {
-    var usage: Usage? { didSet { needsDisplay = true } }
+    var usages: [Usage] = [] { didSet { (needsDisplay, needsLayout) = (true, true) } }
+    static let block: CGFloat = 50
     var account: StatusLine.Account? { didSet { (needsDisplay, needsLayout) = (true, true) } }
     private var timer: Timer?
 
@@ -896,7 +899,9 @@ final class UsageView: NSView, NSViewToolTipOwner {
     override func layout() {
         super.layout()
         removeAllToolTips()
-        if account != nil { addToolTip(NSRect(x: 0, y: 1, width: bounds.width, height: 19), owner: self, userData: nil) }
+        if account != nil, let i = usages.firstIndex(where: { $0.name == "claude" }) {
+            addToolTip(NSRect(x: 0, y: 1 + CGFloat(i) * Self.block, width: bounds.width, height: 19), owner: self, userData: nil)
+        }
     }
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
         [account?.org, account?.email].compactMap { $0 }.joined(separator: "\n")
@@ -909,18 +914,23 @@ final class UsageView: NSView, NSViewToolTipOwner {
     }
 
     override func draw(_ dirty: NSRect) {
-        guard let u = usage else { return }
+        for (i, u) in usages.enumerated() { draw(u, top: CGFloat(i) * Self.block) }
+    }
+
+    private func draw(_ u: Usage, top: CGFloat) {
         NSColor.chromeLine.setFill()
-        NSRect(x: 10, y: 0, width: bounds.width - 20, height: 1).fill()
+        NSRect(x: 10, y: top, width: bounds.width - 20, height: 1).fill()
         func text(_ s: String, _ x: CGFloat, _ y: CGFloat, _ c: NSColor) {
             (s as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular), .foregroundColor: c])
         }
         let p = NSMutableParagraphStyle()
         p.lineBreakMode = .byTruncatingTail
-        (["claude", account?.org].compactMap { $0 }.joined(separator: " · ") as NSString).draw(in: NSRect(x: 12, y: 6, width: bounds.width - 24, height: 13), withAttributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.inkMuted, .paragraphStyle: p])
+        ([u.name, u.name == "claude" ? account?.org : u.plan].compactMap { $0 }.joined(separator: " · ") as NSString)
+            .draw(in: NSRect(x: 12, y: top + 6, width: bounds.width - 24, height: 13), withAttributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.inkMuted, .paragraphStyle: p])
         let now = Date().timeIntervalSince1970
-        for (i, (label, raw, reset)) in [("5h", u.h5, u.r5), ("7d", u.d7, u.r7)].enumerated() {
-            let y = CGFloat(21 + i * 16)
+        for (i, w) in u.windows.prefix(2).enumerated() {
+            let (label, raw, reset) = (w.label, w.percent, w.reset)
+            let y = top + CGFloat(21 + i * 16)
             // Once the reset time has passed it is 0, even before a new value arrives.
             let pct = raw.map { reset > 0 && now >= reset ? 0 : $0 }
             text(label, 12, y, .inkMuted)

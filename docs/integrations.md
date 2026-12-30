@@ -1,6 +1,6 @@
 # Files other programs can write for pipden
 
-pipden sees by itself whether a Claude Code session is running, asking or idle. Three more things in the sidebar come from files that your own hooks or status line may write. Without them those parts are simply not shown. Files over 1 MB are ignored.
+pipden sees by itself whether a Claude Code or Codex session is running, asking or idle, and reads Codex's usage limits from its own records. Three more things in the sidebar come from files that your own hooks or status line may write. Without them those parts are simply not shown. Files over 1 MB are ignored.
 
 A tab has `PIPDEN_TAB_ID`, `PIPDEN_WORKSPACE_ID` and `PIPDEN_STATUS_V1` in its environment, and the `pipden` command in `PATH` (`pipden help`).
 
@@ -12,7 +12,7 @@ A tab has `PIPDEN_TAB_ID`, `PIPDEN_WORKSPACE_ID` and `PIPDEN_STATUS_V1` in its e
 {"5h": 42, "7d": 18, "r5": 1766000000, "r7": 1766400000}
 ```
 
-Percent used, and when each window resets (seconds since 1970). Leave out a window your account does not have. Claude Code passes these numbers to a status line command as `rate_limits`.
+Percent used, and when each window resets (seconds since 1970). Leave out a window your account does not have. Claude Code passes these numbers to a status line command as `rate_limits`. These are Claude's; Codex's need no file.
 
 ## Subagents and background shells
 

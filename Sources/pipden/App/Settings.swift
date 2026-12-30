@@ -7,7 +7,7 @@ final class Settings: NSObject, NSWindowDelegate {
     private let state: AppState
     private(set) var window: NSWindow?
     private let look = NSSegmentedControl(labels: [L("System"), L("Light"), L("Dark")], trackingMode: .selectOne, target: nil, action: nil)
-    private let light = NSPopUpButton(), dark = NSPopUpButton(), chara = NSPopUpButton()
+    private let light = NSPopUpButton(), dark = NSPopUpButton(), chara = NSPopUpButton(), icons = NSPopUpButton()
     static let outside = L("Let programs outside pipden control it (scripts, tmux, background jobs)")
     private var switches: [(box: NSButton, isOn: () -> Bool, set: (Bool) -> Void)] = []
 
@@ -31,9 +31,10 @@ final class Settings: NSObject, NSWindowDelegate {
     private func build() -> NSWindow {
         look.target = self
         look.action = #selector(setLook)
-        for p in [light, dark, chara] {
+        icons.addItems(withTitles: [L("Claude and Codex logos (default)"), L("Dot Buddy icons")])
+        for p in [light, dark, chara, icons] {
             p.target = self
-            p.action = p === chara ? #selector(setChara) : #selector(setTheme)
+            p.action = p === chara ? #selector(setChara) : p === icons ? #selector(setIcons) : #selector(setTheme)
             p.widthAnchor.constraint(equalToConstant: 280).isActive = true
         }
         let all = Theme.all()
@@ -50,20 +51,22 @@ final class Settings: NSObject, NSWindowDelegate {
             box(L("Ask before quitting"), { state.confirmQuit }, { state.confirmQuit = $0 }),
             box(L("Ask before closing (always asks while something is working)"), { state.confirmClose }, { state.confirmClose = $0 }),
             box(L("Show content in notifications (off: session name only)"), { state.notifyBody }, { state.notifyBody = $0 }),
-            box(L("Resume Claude conversations when pipden opens"), { state.resumeClaude }, { state.resumeClaude = $0 }),
+            box(L("Resume Claude and Codex conversations when pipden opens"), { state.resumeClaude }, { state.resumeClaude = $0 }),
+            box(L("Show Claude usage in the sidebar"), { state.usageClaude }, { state.usageClaude = $0 }),
+            box(L("Show Codex usage in the sidebar"), { state.usageCodex }, { state.usageCodex = $0 }),
             box(Self.outside, { state.allowOutside }, { state.allowOutside = $0 }),
             box(L("Open at login"), { LoginItem.isOn }, { LoginItem.set($0) }),
         ] + (Release.isOurs ? [box(L("Update automatically (while everything is idle and you are away)"), { state.autoUpdate == true }, { state.autoUpdate = $0 })] : [])
         let file = NSButton(title: L("Open Config File…"), target: self, action: #selector(openFile))
         func name(_ s: String) -> NSTextField { NSTextField(labelWithString: s) }
         let grid = NSGridView(views: [
-            [name(L("Appearance")), look], [name(L("Terminal theme, light")), light], [name(L("Terminal theme, dark")), dark], [name(L("Character")), chara],
+            [name(L("Appearance")), look], [name(L("Terminal theme, light")), light], [name(L("Terminal theme, dark")), dark], [name(L("Character")), chara], [name(L("Tab icons")), icons],
         ] + boxes.enumerated().map { i, b in [i == 0 ? name(L("Behavior")) : NSGridCell.emptyContentView, b] } + [[name(L("Font and shortcuts")), file]])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
         grid.rowSpacing = 10
         grid.columnSpacing = 12
-        grid.row(at: 4).topPadding = 10
+        grid.row(at: 5).topPadding = 10
         grid.row(at: grid.numberOfRows - 1).topPadding = 10
         grid.translatesAutoresizingMaskIntoConstraints = false
 
@@ -122,9 +125,12 @@ final class Settings: NSObject, NSWindowDelegate {
         let items = chara.itemArray.filter { !$0.isSeparatorItem }
         chara.select(items.first { $0.representedObject as? String == state.chara } ?? items.first { $0.representedObject as? String == Chara.pipID })
         for s in switches { s.box.state = s.isOn() ? .on : .off }
+        icons.selectItem(at: state.dotIcons ? 1 : 0)
     }
 
     @objc private func setLook() { state.look = [nil, "light", "dark"][look.selectedSegment] }
+
+    @objc private func setIcons() { state.dotIcons = icons.indexOfSelectedItem == 1 }
 
     @objc private func setChara() { state.chara = chara.selectedItem?.representedObject as? String }
 

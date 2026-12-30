@@ -3,6 +3,7 @@ import Foundation
 enum ClaudeResume {
     /// Command that resumes the session. nil if there is no transcript (nothing was ever said) or it is already running elsewhere.
     @MainActor static func command(_ s: SavedSession) -> String? {
+        if s.agent == .codex { return Codex.command(s) }
         guard s.id.range(of: "^[0-9a-fA-F-]{36}$", options: .regularExpression) != nil, hasTranscript(s), !isLive(s.id) else { return nil }
         // This is typed into a shell, where a control character acts as a key (⌃C, Enter) even inside quotes.
         guard !([s.cwd, s.configDir ?? ""] + s.flags).contains(where: { $0.unicodeScalars.contains { $0.properties.generalCategory == .control } }) else { return nil }

@@ -8,7 +8,7 @@ struct StatusLine: Equatable {
 
     /// nil until the script has run for this session: after /clear or a resume the old values must not stay.
     static func read(_ c: ClaudeState) -> StatusLine? {
-        guard let data = Files.small(Files.status.appendingPathComponent("\(c.pid).json").path),
+        guard c.agent == .claude, let data = Files.small(Files.status.appendingPathComponent("\(c.pid).json").path),
               let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any], d["session"] as? String == c.sessionID else { return nil }
         let email = (d["email"] as? String)?.nonEmpty, org = (d["org"] as? String)?.nonEmpty
         return StatusLine(account: email == nil && org == nil ? nil : Account(email: email, org: org))

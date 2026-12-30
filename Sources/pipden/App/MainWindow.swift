@@ -155,6 +155,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
         }
         view.onBackground = { [weak self] c in self?.paint(c) }
         view.onTTY = { [weak self] in self?.app.syncStatus() }
+        view.onProgram = { [weak self, weak tab] in if let tab { self?.app.programChanged(tab) } }
         view.onFocus = { [weak self, weak tab] in if let tab { self?.store.focus(tab) } }
         view.onClose = { [weak self, weak tab] in if let tab { self?.store.close(tab) } }
         view.onAskClose = { [weak self, weak tab] in if let tab { self?.askClose(tab) } }
@@ -345,12 +346,19 @@ final class MainWindow: NSObject, NSWindowDelegate {
         let shells = ClaudeWatch.liveFiles("bg").filter { pids.contains($0.pid) }.count
         let others = tabs.flatMap(\.programs)
         var lines: [String] = []
-        if running > 0 { lines.append(L("Claude sessions working: \(running). Their current replies will be cut off.")) }
-        if asking > 0 { lines.append(L("Claude sessions waiting for your answer: \(asking).")) }
+        let who = Self.agents(claudes)
+        if running > 0 { lines.append(L("\(who) sessions working: \(running). Their current replies will be cut off.")) }
+        if asking > 0 { lines.append(L("\(who) sessions waiting for your answer: \(asking).")) }
         if shells > 0 { lines.append(L("Background commands that will stop: \(shells).")) }
         if !others.isEmpty { lines.append(L("These programs will stop: \(others.joined(separator: ", "))")) }
-        lines.append(claudes.isEmpty ? L("You can reopen it with ⌘⇧T.") : L("Reopen it with ⌘⇧T and the Claude conversation continues."))
+        lines.append(claudes.isEmpty ? L("You can reopen it with ⌘⇧T.") : L("Reopen it with ⌘⇧T and the \(who) conversation continues."))
         return lines
+    }
+
+    /// "Claude", "Codex" or "Claude and Codex", for what runs in these tabs.
+    static func agents(_ states: [ClaudeState]) -> String {
+        let kinds = Set(states.map(\.agent))
+        return kinds.count > 1 ? L("Claude and Codex") : kinds.first == .codex ? "Codex" : "Claude"
     }
 
     func rename(_ tab: Tab) {

@@ -22,6 +22,11 @@ final class AppState {
     var chara: String? { didSet { onChara?(); saveSoon() } }
     /// Resume Claude conversations when the app starts. When off, their tabs open as plain shells.
     var resumeClaude = true { didSet { saveSoon() } }
+    /// Show Claude's and Codex's limits at the bottom of the sidebar. On by default.
+    var usageClaude = true { didSet { onUsage?(); saveSoon() } }
+    var usageCodex = true { didSet { onUsage?(); saveSoon() } }
+    /// In front of the name of a Claude or Codex tab: their logos (false, the default) or the Dot Buddy icons.
+    var dotIcons = false { didSet { AgentMark.dots = dotIcons; onTabIcons?(); saveSoon() } }
     /// This launch follows an update. Whatever the setting says, what was open comes back: the user did not quit.
     private(set) var updated = false
     static let updatedMark = Files.dir.appendingPathComponent("updated")
@@ -33,6 +38,8 @@ final class AppState {
     private(set) var launching = false
 
     var onChara: (() -> Void)?
+    var onUsage: (() -> Void)?
+    var onTabIcons: (() -> Void)?
     /// A window was added. The flag says whether to bring it to the front.
     var onOpen: ((Store, Bool) -> Void)?
     var onClose: ((Store) -> Void)?
@@ -123,6 +130,10 @@ final class AppState {
             confirmClose = s.confirmClose ?? true
             notifyBody = s.notifyBody ?? true
             resumeClaude = s.resumeClaude ?? true
+            usageClaude = s.usageClaude ?? true
+            usageCodex = s.usageCodex ?? true
+            dotIcons = s.dotIcons ?? false
+            AgentMark.dots = dotIcons
             autoUpdate = s.autoUpdate
             allowOutside = s.allowOutside ?? true   // saved before this setting existed: it was allowed
             look = s.look
@@ -159,7 +170,7 @@ final class AppState {
         Files.save(SavedState(workspaces: first.workspaces, selectedID: first.selectedID, closed: closed, nextRef: lastRef + 1,
                               sidebarWidth: first.sidebarWidth, sidebarHidden: first.sidebarHidden, confirmQuit: confirmQuit, confirmClose: confirmClose,
                               notifyBody: notifyBody, resumeClaude: resumeClaude, autoUpdate: autoUpdate, allowOutside: allowOutside,
-                              claudeDirs: Files.claudeDirs.count > 1 ? Array(Files.claudeDirs.dropFirst()) : nil, look: look, chara: chara,
+                              claudeDirs: Files.claudeDirs.count > 1 ? Array(Files.claudeDirs.dropFirst()) : nil, look: look, chara: chara, usageClaude: usageClaude, usageCodex: usageCodex, dotIcons: dotIcons,
                               windowID: first.id, frame: first.frame, windows: all.count > 1 ? Array(all.dropFirst()) : nil, activeWindow: all.count > 1 ? current.id : nil))
     }
 

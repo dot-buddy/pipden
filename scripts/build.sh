@@ -16,6 +16,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/
 cp .build/release/pipden "$APP/Contents/MacOS/pipden"
 cp .build/release/pipden-cli "$APP/Contents/Helpers/pipden"
 cp config.ghostty art/*.json art/pipden.icns "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/logos" && cp logos/*.png "$APP/Contents/Resources/logos/"   # trademarks of their owners, see NOTICE.md
 cp THIRD_PARTY_NOTICES.txt "$APP/Contents/Resources/"   # scripts/notices.py
 cp -R "$ENGINE/zig-out/share/ghostty/themes" "$ENGINE/zig-out/share/ghostty/shell-integration" "$APP/Contents/Resources/ghostty/"
 # Palette 172 is our warning yellow in every theme, so the status line under the prompt matches the usage bars in the sidebar (owner, 2026-12-16).

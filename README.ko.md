@@ -6,7 +6,7 @@
 
 **탭은 스무 개, 나를 기다리는 탭은 하나. 한눈에 찾아요.**
 
-pipden은 한꺼번에 여러 일을 벌여 두는 사람을 위한 작고 빠른 macOS 터미널이에요. 앱을 끄거나 맥을 재부팅해도 창과 탭이 그대로 돌아와요. Claude Code를 쓰면 어느 세션이 일하는지, 어느 세션이 나를 기다리는지도 보여 주고 대화까지 이어 줘요.
+pipden은 한꺼번에 여러 일을 벌여 두는 사람을 위한 작고 빠른 macOS 터미널이에요. 앱을 끄거나 맥을 재부팅해도 창과 탭이 그대로 돌아와요. Claude Code나 Codex를 쓰면 어느 세션이 일하는지, 어느 세션이 나를 기다리는지도 보여 주고 대화까지 이어 줘요.
 
 사이드바 아래에는 Pip이 살아요. 누가 기다리면 Pip이 먼저 알려 줘요. 그래서 이름이 pipden, Pip의 굴이에요.
 
@@ -20,11 +20,12 @@ pipden은 한꺼번에 여러 일을 벌여 두는 사람을 위한 작고 빠�
 - **스크립트로 다뤄요.** 탭 안에서 `pipden new-tab`, `pipden send`, `pipden read-screen` 같은 명령을 쓸 수 있어요.
 - **조용해요.** 계정도 통계도 없어요. 네트워크는 업데이트 확인뿐이고, 먼저 물어봐요.
 
-## Claude Code와 함께
+## Claude Code, Codex와 함께
 
-- **누가 나를 기다리는지 보여요.** 워크스페이스와 탭마다 Claude가 일하는 중인지, 물어보는 중인지, 쉬는 중인지 나와요. 훅이나 설정이 필요 없어요. Claude Code가 스스로 남기는 상태를 읽어요.
+- **누가 나를 기다리는지 보여요.** 워크스페이스와 탭마다 Claude나 Codex가 일하는 중인지, 물어보는 중인지, 쉬는 중인지 나오고, 탭 이름 앞에 그 도구의 로고가 붙어요. 훅이나 설정이 필요 없어요. Claude Code가 남기는 상태와 Codex가 터미널에 알리는 상태를 읽어요.
 - **알려 주고 데려다줘요.** 세션이 끝나거나 물어보면 알림이 오고, 누르면 그 탭으로 가요.
-- **대화가 이어져요.** 다시 켜거나 닫은 탭을 되살리면 Claude가 같은 대화를 이어 가요.
+- **대화가 이어져요.** 다시 켜거나 닫은 탭을 되살리면 Claude나 Codex가 같은 대화를 이어 가요.
+- **사용량이 보여요.** Codex가 5시간·주간 한도를 얼마나 썼는지 사이드바 아래에 나와요. Claude도 상태줄이 넘겨 주면 같이 나와요([docs/integrations.md](docs/integrations.md)).
 
 <p align="center">
   <picture>
@@ -83,7 +84,7 @@ macOS는 탭 안의 프로그램을 pipden으로 봐요. 프로그램이 문서 
 
 ## 설정
 
-⌘,에 테마, 사이드바 캐릭터, 켜고 끄는 항목이 있어요. 글꼴과 단축키는 `~/.config/pipden/config.ghostty`에 [Ghostty 형식](https://ghostty.org/docs/config)으로 적어요. **Open Config File…** 메뉴가 파일을 만들고, ⌘⇧,로 다시 읽어요.
+⌘,에 테마, 사이드바 캐릭터, 탭 아이콘(도구 로고나 Dot Buddy 아이콘), 어떤 사용량을 보일지 같은 켜고 끄는 항목이 있어요. 글꼴과 단축키는 `~/.config/pipden/config.ghostty`에 [Ghostty 형식](https://ghostty.org/docs/config)으로 적어요. **Open Config File…** 메뉴가 파일을 만들고, ⌘⇧,로 다시 읽어요.
 
 훅이나 상태줄이 파일을 써 주면 사용량, 서브에이전트 수, 계정도 보여 줘요: [docs/integrations.md](docs/integrations.md)
 
@@ -102,7 +103,7 @@ pipden 탭 안에서만 동작해요. 다른 터미널, tmux, 백그라운드 �
 
 ## 알아 두기
 
-- pipden을 끄면 Claude가 쓰던 답과 셸에서 돌던 프로그램은 끊겨요. 대화는 돌아오지만 프로그램은 돌아오지 않아요. `caffeinate`와 `pmset noidle`만 그 탭에서 다시 실행돼요. `tail -f`나 `npm run dev`처럼 더 넣고 싶으면 `~/.config/pipden/restart`에 명령 앞부분을 한 줄에 하나씩 적어요.
+- pipden을 끄면 Claude나 Codex가 쓰던 답과 셸에서 돌던 프로그램은 끊겨요. 대화는 돌아오지만 프로그램은 돌아오지 않아요. `caffeinate`와 `pmset noidle`만 그 탭에서 다시 실행돼요. `tail -f`나 `npm run dev`처럼 더 넣고 싶으면 `~/.config/pipden/restart`에 명령 앞부분을 한 줄에 하나씩 적어요.
 - 화면 나누기는 좌우 두 칸까지예요. 위아래나 세 칸은 없어요.
 - 앱 화면은 영어예요. 터미널에서는 한글 입력이 돼요.
 
@@ -117,12 +118,12 @@ defaults delete io.github.doldoldol21.pipden 2>/dev/null
 tccutil reset All io.github.doldoldol21.pipden             # 준 권한을 지워요
 ```
 
-Claude 대화는 `~/.claude`에 그대로 있어요. 어느 터미널에서든 `claude --resume`으로 이어 갈 수 있어요.
+Claude 대화는 `~/.claude`에, Codex 대화는 `~/.codex`에 그대로 있어요. 어느 터미널에서든 `claude --resume`, `codex resume`으로 이어 갈 수 있어요.
 
 ## 도움과 기여
 
 버그와 제안은 [Issues](https://github.com/dot-buddy/pipden/issues)에, 보안 문제는 [여기](SECURITY.md)로 알려 주세요. 직접 빌드하는 방법은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있어요.
 
-pipden은 독립 프로젝트예요. Anthropic이나 Ghostty 프로젝트가 만들거나 보증하지 않아요.
+pipden은 독립 프로젝트예요. Anthropic, OpenAI, Ghostty 프로젝트가 만들거나 보증하지 않아요. 탭의 Claude·Codex 로고는 각 회사의 상표예요.
 
 코드는 [MIT License](LICENSE)예요. 캐릭터와 아이콘은 [Dot Buddy](https://github.com/dot-buddy/dot-buddy)의 것이고 [CC BY-NC 4.0](art/LICENSE-dot-buddy.md)이라, 팔거나 파는 물건에 쓸 수 없어요. pipden에 들어간 다른 분들의 작업은 [NOTICE.md](NOTICE.md)에 있어요.

@@ -6,7 +6,7 @@
 
 **Twenty tabs open, one of them waiting for you. See which.**
 
-pipden is a small, fast macOS terminal for people who have many things going at once. Quit it or restart the Mac, and your windows and tabs come back. If you use Claude Code, it also shows which session is working and which one needs you, and it brings the conversations back too.
+pipden is a small, fast macOS terminal for people who have many things going at once. Quit it or restart the Mac, and your windows and tabs come back. If you use Claude Code or Codex, it also shows which session is working and which one needs you, and it brings the conversations back too.
 
 Pip lives at the bottom of the sidebar and is the first to tell you when someone is waiting. Hence the name: pipden, Pip's den.
 
@@ -20,11 +20,12 @@ Pip lives at the bottom of the sidebar and is the first to tell you when someone
 - **Scriptable.** `pipden new-tab`, `pipden send`, `pipden read-screen` and more, from any tab.
 - **Quiet.** No account, no statistics. The only connection is the update check, and it asks first.
 
-## With Claude Code
+## With Claude Code and Codex
 
-- **See who needs you.** Each workspace and tab shows whether its Claude is running, asking or idle. No hooks and no setup: pipden reads the state Claude Code itself keeps.
+- **See who needs you.** Each workspace and tab shows whether its Claude or Codex is running, asking or idle, and a tab carries the tool's logo in front of its name. No hooks and no setup: pipden reads the state Claude Code keeps and the state Codex reports to the terminal.
 - **Get told, then get there.** A notification when a session finishes or asks. Click it to land on that tab.
-- **Conversations continue.** After a restart, or when you reopen a closed tab, Claude picks up the same conversation.
+- **Conversations continue.** After a restart, or when you reopen a closed tab, Claude or Codex picks up the same conversation.
+- **Limits in sight.** How much of the 5-hour and weekly limits Codex has used, at the bottom of the sidebar. Claude's too, with a status line that passes them on ([docs/integrations.md](docs/integrations.md)).
 
 <p align="center">
   <picture>
@@ -83,7 +84,7 @@ Drag workspaces to reorder them, and drop a tab on a workspace to move it there.
 
 ## Settings
 
-⌘, has the themes, the character in the sidebar and a few switches. Fonts and shortcuts are in `~/.config/pipden/config.ghostty`, in [Ghostty's format](https://ghostty.org/docs/config): **Open Config File…** creates it, ⌘⇧, reloads it.
+⌘, has the themes, the character in the sidebar, the icons in tabs (the tools' logos or Dot Buddy icons) and a few switches, such as which usage to show. Fonts and shortcuts are in `~/.config/pipden/config.ghostty`, in [Ghostty's format](https://ghostty.org/docs/config): **Open Config File…** creates it, ⌘⇧, reloads it.
 
 Usage limits, subagent counts and the account can be shown too, if a hook or status line writes them: [docs/integrations.md](docs/integrations.md).
 
@@ -102,7 +103,7 @@ It works only in pipden's own tabs. To use it from other terminals, tmux or back
 
 ## Good to know
 
-- A reply that Claude is in the middle of, and programs running in a shell, end when pipden quits. The conversation comes back, the program does not, except `caffeinate` and `pmset noidle`: they start again in their tab. To add your own, such as `tail -f` or `npm run dev`, write the start of the command line in `~/.config/pipden/restart`, one per line.
+- A reply that Claude or Codex is in the middle of, and programs running in a shell, end when pipden quits. The conversation comes back, the program does not, except `caffeinate` and `pmset noidle`: they start again in their tab. To add your own, such as `tail -f` or `npm run dev`, write the start of the command line in `~/.config/pipden/restart`, one per line.
 - Two tabs side by side is as far as splitting goes: no top and bottom, no third.
 - The screen is in English. Input methods such as Korean and Japanese work in the terminal.
 
@@ -117,12 +118,12 @@ defaults delete io.github.doldoldol21.pipden 2>/dev/null
 tccutil reset All io.github.doldoldol21.pipden             # forgets the permissions
 ```
 
-Your Claude conversations are in `~/.claude` and stay. `claude --resume` finds them in any terminal.
+Your Claude conversations are in `~/.claude`, Codex's in `~/.codex`, and they stay. `claude --resume` and `codex resume` find them in any terminal.
 
 ## Help and contributing
 
 Bugs and ideas go to [Issues](https://github.com/dot-buddy/pipden/issues), security problems [here](SECURITY.md). To build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-pipden is an independent project. It is not made or endorsed by Anthropic or the Ghostty project.
+pipden is an independent project. It is not made or endorsed by Anthropic, OpenAI or the Ghostty project. The Claude and Codex logos in tabs are their owners' trademarks.
 
 The code is under the [MIT License](LICENSE). The character and the icon are from [Dot Buddy](https://github.com/dot-buddy/dot-buddy), [CC BY-NC 4.0](art/LICENSE-dot-buddy.md): do not sell them or use them in something you sell. Other people's work in pipden is listed in [NOTICE.md](NOTICE.md).

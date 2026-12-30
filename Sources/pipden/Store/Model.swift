@@ -1,6 +1,6 @@
 import AppKit
 
-/// A Claude session to resume. If endedAt is set, it ended then.
+/// A Claude or Codex conversation to resume. If endedAt is set, it ended then.
 struct SavedSession: Codable, Equatable {
     var id: String
     var cwd: String
@@ -8,13 +8,16 @@ struct SavedSession: Codable, Equatable {
     var endedAt: Date?
     /// Started with Claude Code's Code Mode variable. nil: saved by a version that did not look.
     var codeMode: Bool?
-    /// CLAUDE_CONFIG_DIR, if it was not ~/.claude.
+    /// CLAUDE_CONFIG_DIR, if it was not ~/.claude. For Codex, CODEX_HOME if it was not ~/.codex.
     var configDir: String?
+    /// nil: Claude, as everything saved before Codex was known.
+    var agent: ClaudeState.Agent?
 }
 
-/// Current state of the Claude running in a tab.
+/// Current state of the coding agent (Claude Code or Codex) running in a tab.
 struct ClaudeState: Equatable {
     enum Phase: Equatable { case running, ask, idle }
+    enum Agent: String, Codable { case claude, codex }
     var phase: Phase
     var sessionID: String
     var pid: Int32
@@ -24,6 +27,7 @@ struct ClaudeState: Equatable {
     var shells = false
     /// The background job this Claude handed its conversation to.
     var jobPid: Int32? = nil
+    var agent: Agent = .claude
 }
 
 @MainActor
@@ -57,6 +61,11 @@ final class Tab {
 
     var name: String {
         if let customName { return customName }
+        // Codex puts its spinner, a blinking "Action Required" and the folder around the name of its conversation.
+        if claude?.agent == .codex {
+            let t = Codex.name(inTitle: title, cwd: cwd)
+            return t.isEmpty ? (cwd == Files.home ? "~" : (cwd as NSString).lastPathComponent) : t
+        }
         // The progress mark Claude puts before its title (✳ ⠂ …) is replaced by our state square.
         let t = title.drop { $0 == "✳" || $0 == " " || ("\u{2800}"..."\u{28FF}").contains($0) || "·✢✶✻✽*◐◓◑◒".contains($0) }
         // From a "user@mac:folder" title set by the shell, use only the folder.
@@ -228,6 +237,9 @@ struct SavedState: Codable {
     var claudeDirs: [String]?
     var look: String?
     var chara: String?
+    var usageClaude: Bool?
+    var usageCodex: Bool?
+    var dotIcons: Bool?
     /// The workspaces above belong to the first window; the other windows go here.
     var windowID: UUID?
     var frame: String?

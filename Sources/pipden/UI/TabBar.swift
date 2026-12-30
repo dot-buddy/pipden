@@ -293,9 +293,13 @@ final class TabItem: NSView {
             : tab.subagents > 0 ? .sub : tab.shells > 0 ? .shell : nil
     }
 
+    private var agent: ClaudeState.Agent? { tab?.claude?.agent }
+    private var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    private var markWidth: CGFloat { agent.map { AgentMark.width($0, dark: dark, scale: window?.backingScaleFactor ?? 2) } ?? 0 }
+
     override func layout() {
         super.layout()
-        let x: CGFloat = 10
+        let w = markWidth, x: CGFloat = 10 + (w > 0 ? w + 5 : 0)
         label.frame = NSRect(x: x, y: (bounds.height - 16) / 2, width: max(0, bounds.width - x - (hint.map { Hints.width($0) + 10 } ?? (hover ? 24 : mark != nil ? 20 : 8))), height: 16)
         close.frame = NSRect(x: bounds.width - 21, y: (bounds.height - 16) / 2, width: 16, height: 16)
     }
@@ -303,6 +307,9 @@ final class TabItem: NSView {
     override func draw(_ r: NSRect) {
         NSColor.accent.setFill()
         if selected, !floating { NSRect(x: 6, y: 0, width: bounds.width - 12, height: 2).fill() }
+        if let agent {
+            AgentMark.draw(agent, x: 10, midY: bounds.midY, dark: dark, scale: window?.backingScaleFactor ?? 2, color: selected || beside ? .ink : .inkMuted)
+        }
         if let hint { return Hints.draw(hint, right: bounds.width - 7, midY: bounds.midY) }
         if let mark, !hover {
             mark.setFill()
@@ -343,4 +350,55 @@ final class TabItem: NSView {
     }
     override func otherMouseUp(with e: NSEvent) { if e.buttonNumber == 2 { doClose() } }
     override func menu(for event: NSEvent) -> NSMenu? { tab.flatMap { bar?.menu(for: $0) } }
+}
+
+/// What tells a Claude tab from a Codex one, in front of its name, always there while one runs so names do not move when the other kind
+/// opens. The tools' own logos (logos/), drawn as they are, or the Dot Buddy icons (art/agent-*.json) in the color of names (Settings).
+@MainActor
+enum AgentMark {
+    /// Dot Buddy icons instead of the logos. Set by `AppState`.
+    static var dots = false
+    /// Height of a logo. The files are 42px, 14pt at 3x.
+    static let height: CGFloat = 14
+    private static let art: [ClaudeState.Agent: CGImage] = Dictionary(uniqueKeysWithValues: [ClaudeState.Agent.claude, .codex].compactMap { a in
+        DotArt.named("agent-\(a.rawValue)")?.frames.first.map { (a, $0) }
+    })
+    private static let logos: [String: NSImage] = Dictionary(uniqueKeysWithValues: ["claude", "codex", "codex-dark"].compactMap { name in
+        Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "logos").flatMap(NSImage.init(contentsOf:)).map { (name, $0) }
+    })
+
+    /// The logo, unless the Dot Buddy icons are chosen. Codex has a light one for the dark appearance.
+    static func logo(_ a: ClaudeState.Agent, dark: Bool) -> NSImage? {
+        dots ? nil : (dark ? logos[a.rawValue + "-dark"] : nil) ?? logos[a.rawValue]
+    }
+
+    /// One dot is 1.5pt, as in the top bar's character, where that lands on screen pixels.
+    private static func dot(_ scale: CGFloat) -> CGFloat { scale >= 2 ? 1.5 : 1 }
+
+    static func width(_ a: ClaudeState.Agent, dark: Bool, scale: CGFloat) -> CGFloat {
+        if let p = logo(a, dark: dark), p.size.height > 0 { return (height * p.size.width / p.size.height).rounded() }
+        return art[a].map { CGFloat($0.width) * dot(scale) } ?? 0
+    }
+
+    /// In a flipped view.
+    static func draw(_ a: ClaudeState.Agent, x: CGFloat, midY: CGFloat, dark: Bool, scale: CGFloat, color: NSColor) {
+        if let p = logo(a, dark: dark) {
+            p.draw(in: NSRect(x: x, y: (midY - height / 2).rounded(.down), width: width(a, dark: dark, scale: scale), height: height), from: .zero,
+                   operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+            return
+        }
+        guard let art = art[a], let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let side = CGFloat(art.width) * dot(scale), box = CGRect(x: x, y: (midY - side / 2).rounded(.down), width: side, height: side)
+        ctx.saveGState()
+        ctx.interpolationQuality = .none
+        ctx.beginTransparencyLayer(in: box, auxiliaryInfo: nil)
+        ctx.translateBy(x: 0, y: box.maxY + box.minY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(art, in: box)
+        ctx.setBlendMode(.sourceIn)
+        ctx.setFillColor(color.cgColor)
+        ctx.fill(box)
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
+    }
 }

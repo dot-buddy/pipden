@@ -20,7 +20,7 @@ enum Drafts {
 
     static func save(_ tabs: [Tab]) {
         let found = tabs.compactMap { t in
-            t.claude.flatMap { c in read(t.view?.readText() ?? "")?.nonEmpty.map { Draft(tab: t.id, session: c.sessionID, text: $0) } }
+            t.claude.flatMap { c in c.agent != .claude ? nil : read(t.view?.readText() ?? "")?.nonEmpty.map { Draft(tab: t.id, session: c.sessionID, text: $0) } }
         }
         // Whatever is still waiting from the last time stays.
         write(found + load().filter { d in !found.contains { $0.tab == d.tab } })

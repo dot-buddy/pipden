@@ -1,0 +1,175 @@
+diff --git a/src/apprt/action.zig b/src/apprt/action.zig
+--- a/src/apprt/action.zig
++++ b/src/apprt/action.zig
+@@ -366,6 +366,9 @@
+ 
+     /// Set the application window theme for this session.
+     set_window_theme: WindowTheme,
++
++    /// pipden: A program reported what it is doing (OSC 7501).
++    program_status: ProgramStatus,
+ 
+     /// Sync with: ghostty_action_tag_e
+     pub const Key = enum(c_int) {
+@@ -440,6 +443,7 @@
+         move_tab_to_new_window,
+         resize_window,
+         set_window_theme,
++        program_status,
+ 
+         test "ghostty.h Action.Key" {
+             try lib.checkGhosttyHEnum(Key, "GHOSTTY_ACTION_");
+@@ -1102,3 +1106,29 @@
+ test {
+     _ = compat_testing.refAllDeclsRecursive(@This());
+ }
++
++/// pipden: A program status report (OSC 7501), such as an AI agent saying it is
++/// working or waiting for the user. Only what the apprt needs, in a fixed size so
++/// it can travel in a surface message.
++pub const ProgramStatus = struct {
++    state: terminal.osc.Command.ProgramStatus.State,
++    kind: ?terminal.osc.Command.ProgramStatus.Kind = null,
++    /// The `app` value, cut to 15 bytes, ending in NUL.
++    app: [16]u8 = @splat(0),
++
++    // Sync with: ghostty_action_program_status_s
++    pub const C = extern struct {
++        state: c_int,
++        /// -1 when the report has no kind.
++        kind: c_int,
++        app: [16]u8,
++    };
++
++    pub fn cval(self: ProgramStatus) C {
++        return .{
++            .state = @intCast(@intFromEnum(self.state)),
++            .kind = if (self.kind) |k| @intCast(@intFromEnum(k)) else -1,
++            .app = self.app,
++        };
++    }
++};
+diff --git a/include/ghostty.h b/include/ghostty.h
+--- a/include/ghostty.h
++++ b/include/ghostty.h
+@@ -937,7 +937,26 @@
+   // completeness.
+   int8_t progress;
+ } ghostty_action_progress_report_s;
++
++// pipden: terminal.osc.Command.ProgramStatus.State (OSC 7501)
++typedef enum {
++  GHOSTTY_PROGRAM_STATE_IDLE,
++  GHOSTTY_PROGRAM_STATE_WORKING,
++  GHOSTTY_PROGRAM_STATE_DONE,
++  GHOSTTY_PROGRAM_STATE_BLOCKED,
++  GHOSTTY_PROGRAM_STATE_ERROR,
++  GHOSTTY_PROGRAM_STATE_CLEAR,
++} ghostty_action_program_state_e;
+ 
++// pipden: apprt.action.ProgramStatus.C
++typedef struct {
++  ghostty_action_program_state_e state;
++  // -1 if none, otherwise 0 permission, 1 question, 2 auth
++  int kind;
++  // the reporting program, NUL-terminated, cut to 15 bytes
++  char app[16];
++} ghostty_action_program_status_s;
++
+ // apprt.action.CommandFinished.C
+ typedef struct {
+   // -1 if no exit code was reported, otherwise 0-255
+@@ -1041,6 +1060,7 @@
+   GHOSTTY_ACTION_MOVE_TAB_TO_NEW_WINDOW,
+   GHOSTTY_ACTION_RESIZE_WINDOW,
+   GHOSTTY_ACTION_SET_WINDOW_THEME,
++  GHOSTTY_ACTION_PROGRAM_STATUS,
+ } ghostty_action_tag_e;
+ 
+ typedef union {
+@@ -1086,6 +1106,7 @@
+   ghostty_action_readonly_e readonly;
+   ghostty_action_open_config_e open_config;
+   ghostty_action_window_theme_e set_window_theme;
++  ghostty_action_program_status_s program_status;
+ } ghostty_action_u;
+ 
+ typedef struct {
+diff --git a/src/apprt/surface.zig b/src/apprt/surface.zig
+--- a/src/apprt/surface.zig
++++ b/src/apprt/surface.zig
+@@ -140,6 +140,9 @@
+     /// Report the progress of an action using a GUI element
+     progress_report: terminal.osc.Command.ProgressReport,
+ 
++    /// pipden: A program reported what it is doing (OSC 7501).
++    program_status: apprt.action.ProgramStatus,
++
+     /// A command has started in the shell, start a timer.
+     start_command,
+ 
+diff --git a/src/termio/stream_handler.zig b/src/termio/stream_handler.zig
+--- a/src/termio/stream_handler.zig
++++ b/src/termio/stream_handler.zig
+@@ -359,6 +359,7 @@
+             .report_pwd => try self.reportPwd(value.url),
+             .show_desktop_notification => try self.showDesktopNotification(value.title, value.body),
+             .progress_report => self.progressReport(value),
++            .program_status => self.programStatus(value),
+             .start_hyperlink => try self.startHyperlink(value.uri, value.id),
+             .clipboard_contents => try self.clipboardContents(value.kind, value.data),
+             .semantic_prompt => try self.semanticPrompt(value),
+@@ -388,7 +389,6 @@
+             .title_pop,
+             .kitty_dnd,
+             .osc_unknown,
+-            .program_status,
+             => {},
+         }
+     }
+@@ -1986,6 +1986,24 @@
+     /// Display a GUI progress report.
+     fn progressReport(self: *StreamHandler, report: terminal.osc.Command.ProgressReport) void {
+         self.surfaceMessageWriter(.{ .progress_report = report });
++    }
++
++    /// pipden: Pass a program status report (OSC 7501) on to the apprt. A query
++    /// whether the terminal supports the protocol still gets no reply.
++    fn programStatus(self: *StreamHandler, cmd: terminal.osc.Command.ProgramStatus) void {
++        const report = switch (cmd) {
++            .report => |r| r,
++            .query => return,
++        };
++        var msg: apprt.action.ProgramStatus = .{
++            .state = report.state,
++            .kind = report.readOption(.kind),
++        };
++        if (report.readOption(.app)) |app| {
++            const n = @min(app.len, msg.app.len - 1);
++            @memcpy(msg.app[0..n], app[0..n]);
++        }
++        self.surfaceMessageWriter(.{ .program_status = msg });
+     }
+ };
+ 
+diff --git a/src/Surface.zig b/src/Surface.zig
+--- a/src/Surface.zig
++++ b/src/Surface.zig
+@@ -1186,6 +1186,17 @@
+             };
+         },
+ 
++        // pipden
++        .program_status => |v| {
++            _ = self.rt_app.performAction(
++                .{ .surface = self },
++                .program_status,
++                v,
++            ) catch |err| {
++                log.warn("apprt failed to report program status err={}", .{err});
++            };
++        },
++
+         .selection_scroll_tick => |active| {
+             self.selection_scroll_active = active;
+             try self.selectionScrollTick();

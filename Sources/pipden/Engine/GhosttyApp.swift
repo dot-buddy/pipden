@@ -170,6 +170,12 @@ final class GhosttyApp {
             onMain { view?.onLink?(link.map(TerminalView.withoutLabel)) }
         case GHOSTTY_ACTION_RING_BELL:
             break
+        case GHOSTTY_ACTION_PROGRAM_STATUS:
+            let s = a.program_status
+            let app = withUnsafeBytes(of: s.app) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            // "clear" (5) and states added later end the record.
+            let program = TerminalView.Program.State(rawValue: Int(s.state.rawValue)).map { TerminalView.Program(state: $0, kind: Int(s.kind), app: app) }
+            onMain { view?.program = program }
         case GHOSTTY_ACTION_DESKTOP_NOTIFICATION:
             let n = a.desktop_notification
             let title = String(cString: n.title), body = String(cString: n.body)
